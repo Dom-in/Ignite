@@ -61,7 +61,7 @@ import {
   splitFrameGeneration
 } from './clancy'
 import { electronMonitorSize } from './monitor'
-import { accepted, CLANCY_CATALOG, type CatalogOption, plan, readGraphics, snapshot, VODKA_CATALOG, writeGraphics } from './graphics'
+import { accepted, CLANCY_CATALOG, type CatalogOption, plan, readGraphics, snapshot, SPARSE_CATALOGS, writeGraphics } from './graphics'
 import { appendFile } from 'node:fs/promises'
 import { removeTree } from './remove-tree'
 import { PortIcons } from './icons'
@@ -757,11 +757,11 @@ export class ProviderManager {
     return file
   }
 
-  /** O Clancy e o VODKA gravam o settings.ini sem descrever as opções: a descrição vem do catálogo de cada um. */
+  /** O Clancy, o VODKA e os forks do VODKA gravam o settings.ini sem descrever as opções: a descrição vem do catálogo de cada um. */
   private graphicsCatalog(c: ProviderConfig): { catalog: CatalogOption[]; sparse: boolean } {
     if (this.isClancy(c)) return { catalog: CLANCY_CATALOG, sparse: false }
-    // o launcher do VODKA grava só o que saiu do padrão
-    if (c.id === 'vodka') return { catalog: VODKA_CATALOG, sparse: true }
+    // o launcher do VODKA (e o dos forks dele) grava só o que saiu do padrão
+    if (Object.hasOwn(SPARSE_CATALOGS, c.id)) return { catalog: SPARSE_CATALOGS[c.id], sparse: true }
     return { catalog: [], sparse: false }
   }
 

@@ -146,7 +146,10 @@ describe('"saves" no providers.json', () => {
       ['minixs', '{localappdata}/victory/data/7952987A/saves'],
       ['mothercore', '{port}/data/7952987A/saves'],
       ['victory-bogdy', '{localappdata}/VIctoryBogdy/data/7952987A/saves'],
-      ['larp-more-better', '{port}/data/7952987A/saves']
+      ['larp-more-better', '{port}/data/7952987A/saves'],
+      ['darner', '{localappdata}/darner/data/7952987A/saves'],
+      ['tequila', '{appdata}/app.tequila.launcher/data/7952987A/saves'],
+      ['vodka-continued', '{appdata}/app.skuza.vodka/data/7952987A/saves']
     ])
   })
 })

@@ -28,6 +28,8 @@ import { existsSync } from 'node:fs'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import type { GraphicsOption, GraphicsSkip } from '../../shared/ipc'
 import clancyCatalog from './catalogs/clancy.json'
+import tequilaCatalog from './catalogs/tequila.json'
+import vodkaContinuedCatalog from './catalogs/vodka-continued.json'
 import vodkaCatalog from './catalogs/vodka.json'
 
 /** Descrição de uma opção que o arquivo do port não traz. */
@@ -41,6 +43,13 @@ export const CLANCY_CATALOG = clancyCatalog.options as CatalogOption[]
  * settings.ini só as opções fora do padrão: as outras vêm do catálogo, no padrão do port.
  */
 export const VODKA_CATALOG = vodkaCatalog.options as CatalogOption[]
+
+/** Ports whose launcher writes only the options that left their default, by provider id: VODKA and its forks. */
+export const SPARSE_CATALOGS: Readonly<Record<string, CatalogOption[]>> = {
+  vodka: VODKA_CATALOG,
+  tequila: tequilaCatalog.options as CatalogOption[],
+  'vodka-continued': vodkaContinuedCatalog.options as CatalogOption[]
+}
 
 /** Seções com as opções dos gráficos ([layer] é da máquina: pasta do cache, memória). */
 const SECTIONS = ['picture', 'untested']

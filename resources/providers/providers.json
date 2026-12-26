@@ -327,8 +327,8 @@
       "id": "vodka",
       "name": "VODKA",
       "description": {
-        "en": "VODKA by skuza, a larp fork tuned for frame rate and VRAM, with its own launcher (graphics, runtimes and PC setup are done there). NVIDIA RTX only.",
-        "pt-BR": "VODKA, do skuza: fork do larp focado em FPS e VRAM, com launcher próprio (gráficos, runtimes e ajustes do PC ficam nele). Só NVIDIA RTX."
+        "en": "VODKA by skuza, a larp fork tuned for frame rate and VRAM, with its own launcher (graphics, runtimes and PC setup are done there). NVIDIA RTX only. Discontinued: VODKA Continued carries on from it.",
+        "pt-BR": "VODKA, do skuza: fork do larp focado em FPS e VRAM, com launcher próprio (gráficos, runtimes e ajustes do PC ficam nele). Só NVIDIA RTX. Descontinuado: o VODKA Continued segue a partir dele."
       },
       "repo": [
         "skuza-oss/vodka",
@@ -668,6 +668,235 @@
             "--profile",
             "series-s"
           ]
+        }
+      ]
+    },
+    {
+      "id": "darner",
+      "name": "Darner",
+      "description": {
+        "en": "Darner by TrustNo1: a single program that turns the game's code and shaders into PC ones, with DLSS, FSR, XeSS frame generation and ray tracing. Everything is set in the in-game F1 menu. The first start prepares the shaders and can take several minutes. Needs an NVIDIA GTX 16 or RTX, AMD RX 6000+ or Intel Arc card, and the Visual C++ 2015-2022 x64 runtime.",
+        "pt-BR": "Darner, do TrustNo1: um programa só, que converte o código e os shaders do jogo para PC, com DLSS, FSR, geração de quadros XeSS e ray tracing. Tudo se ajusta no menu F1 dentro do jogo. A primeira abertura prepara os shaders e pode levar vários minutos. Precisa de placa NVIDIA GTX 16 ou RTX, AMD RX 6000+ ou Intel Arc, e do Visual C++ 2015-2022 x64."
+      },
+      "repo": "https://git.gtahub.st/TrustNo1/Darner",
+      "portwatch": "darner",
+      "activity": "darner",
+      "asset": "darner.exe",
+      "saves": "{localappdata}/darner/data/7952987A/saves",
+      "savesWith": [
+        "storage"
+      ],
+      "graphics": "{localappdata}/darner/data/7952987A/settings.ini",
+      "setup": [
+        {
+          "run": "{port}/darner.exe",
+          "args": [
+            "get-dlss"
+          ],
+          "gpu": "nvidia",
+          "optional": true,
+          "once": true
+        },
+        {
+          "run": "{port}/darner.exe",
+          "args": [
+            "get-fsr"
+          ],
+          "gpu": "amd",
+          "optional": true,
+          "once": true
+        },
+        {
+          "run": "{port}/darner.exe",
+          "args": [
+            "nv-profile",
+            "--mb",
+            "2048"
+          ],
+          "gpu": "nvidia",
+          "admin": true,
+          "optional": true,
+          "once": true
+        }
+      ],
+      "play": [
+        {
+          "label": {
+            "en": "Play",
+            "pt-BR": "Jogar"
+          },
+          "run": "{port}/darner.exe",
+          "args": [
+            "run",
+            "{exe}",
+            "--execute"
+          ],
+          "env": {
+            "DARNER_GAME_DIR": "{game}"
+          },
+          "console": true
+        },
+        {
+          "label": "Series X",
+          "run": "{port}/darner.exe",
+          "args": [
+            "run",
+            "{exe}",
+            "--execute",
+            "--console",
+            "series-x"
+          ],
+          "env": {
+            "DARNER_GAME_DIR": "{game}"
+          },
+          "console": true
+        },
+        {
+          "label": "Series S",
+          "run": "{port}/darner.exe",
+          "args": [
+            "run",
+            "{exe}",
+            "--execute",
+            "--console",
+            "series-s"
+          ],
+          "env": {
+            "DARNER_GAME_DIR": "{game}"
+          },
+          "console": true
+        }
+      ]
+    },
+    {
+      "id": "tequila",
+      "name": "Tequila",
+      "description": {
+        "en": "Tequila by recompdev: a VODKA-based port focused on picture quality and steady frame pacing, with its own launcher (graphics, runtimes and PC setup are done there). On first use, install the runtimes in its Runtimes tab. NVIDIA RTX only.",
+        "pt-BR": "Tequila, do recompdev: port baseado no VODKA, focado em qualidade de imagem e fluidez, com launcher próprio (gráficos, runtimes e ajustes do PC ficam nele). No primeiro uso, instale os runtimes na aba Runtimes dele. Só NVIDIA RTX."
+      },
+      "repo": "recompdev/tequila",
+      "portwatch": "recompdev-tequila",
+      "activity": "tequila",
+      "gpu": "nvidia",
+      "asset": "tequila-win64.zip",
+      "preserve": [
+        "launcher-config.json",
+        "data",
+        "cache",
+        "logs",
+        "webview",
+        "D3D12",
+        "dlss",
+        "fsr",
+        "streamline",
+        "mfg",
+        "xess",
+        "dlss-int8",
+        "dlss-nr-compat",
+        "SDL3.dll",
+        "mods",
+        "ultrawide",
+        "dxgi.dll",
+        "OptiScaler.ini",
+        "bindings.ini"
+      ],
+      "optiscaler": ".",
+      "saves": "{appdata}/app.tequila.launcher/data/7952987A/saves",
+      "graphics": "{appdata}/app.tequila.launcher/data/7952987A/settings.ini",
+      "setup": [
+        {
+          "json": "{port}\\launcher-config.json",
+          "set": {
+            "paths.gameDir": "{game}",
+            "paths.larpExe": "{port}\\tequila.exe",
+            "paths.dataDir": "{appdata}\\app.tequila.launcher\\data",
+            "paths.cacheDir": "{port}\\cache"
+          }
+        }
+      ],
+      "beforePlay": {
+        "json": "{port}\\launcher-config.json",
+        "set": {
+          "paths.gameDir": "{game}",
+          "paths.larpExe": "{port}\\tequila.exe",
+          "paths.dataDir": "{appdata}\\app.tequila.launcher\\data",
+          "paths.cacheDir": "{port}\\cache"
+        }
+      },
+      "play": [
+        {
+          "label": {
+            "en": "Tequila Launcher",
+            "pt-BR": "Launcher do Tequila"
+          },
+          "run": "{port}/tequila-launcher.exe"
+        }
+      ]
+    },
+    {
+      "id": "vodka-continued",
+      "name": "VODKA Continued",
+      "description": {
+        "en": "Vodka Continued by ClemEsBot1: carries on from the last VODKA, which was discontinued, with lower memory use and a new launcher (graphics, runtimes and PC setup are done there). Uses the same saves and settings as VODKA. On first use, install the runtimes in its System page. NVIDIA RTX; AMD RX 6000+ is experimental.",
+        "pt-BR": "Vodka Continued, do ClemEsBot1: continua a última versão do VODKA, que foi descontinuado, com menos uso de memória e launcher novo (gráficos, runtimes e ajustes do PC ficam nele). Usa os mesmos saves e configurações do VODKA. No primeiro uso, instale os runtimes na página System dele. NVIDIA RTX; AMD RX 6000+ é experimental."
+      },
+      "repo": [
+        "https://git.gtahub.st/ClemEsBot1/vodka-continued",
+        "https://codefloe.com/ClemEsBot1/vodka-continued"
+      ],
+      "asset": "vodka-continued-win64.zip",
+      "preserve": [
+        "launcher-config.json",
+        "data",
+        "cache",
+        "logs",
+        "webview",
+        "D3D12",
+        "dlss",
+        "fsr",
+        "streamline",
+        "mfg",
+        "xess",
+        "dlss-int8",
+        "dlss-nr-compat",
+        "SDL3.dll",
+        "mods",
+        "ultrawide",
+        "dxgi.dll",
+        "OptiScaler.ini",
+        "bindings.ini"
+      ],
+      "optiscaler": ".",
+      "saves": "{appdata}/app.skuza.vodka/data/7952987A/saves",
+      "graphics": "{appdata}/app.skuza.vodka/data/7952987A/settings.ini",
+      "setup": [
+        {
+          "json": "{port}\\launcher-config.json",
+          "set": {
+            "paths.gameDir": "{game}",
+            "paths.larpExe": "{port}\\vodka-continued.exe",
+            "paths.dataDir": "{appdata}\\app.skuza.vodka\\data",
+            "paths.cacheDir": "{port}\\cache"
+          }
+        }
+      ],
+      "beforePlay": {
+        "json": "{port}\\launcher-config.json",
+        "set": {
+          "paths.gameDir": "{game}",
+          "paths.larpExe": "{port}\\vodka-continued.exe",
+          "paths.dataDir": "{appdata}\\app.skuza.vodka\\data",
+          "paths.cacheDir": "{port}\\cache"
+        }
+      },
+      "play": [
+        {
+          "label": {
+            "en": "VODKA Continued Launcher",
+            "pt-BR": "Launcher do VODKA Continued"
+          },
+          "run": "{port}/vodka-continued-launcher.exe"
         }
       ]
     }

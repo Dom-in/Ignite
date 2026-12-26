@@ -70,11 +70,14 @@ A portable Windows launcher that installs the game, manages its PC ports and kee
 | **Larp** | NVIDIA, AMD (one entry each) | The LarpCity port. Series X or Series S. | [larpcity/larp](https://github.com/larpcity/larp), with git.larpcity.xyz as fallback |
 | **LarpCity Neo** | NVIDIA, AMD (one entry each) | Experimental C++ edition of LarpCity, for testers. Its own folder, cache and saves, apart from Larp. | [larpcity/larpcity-neo](https://github.com/larpcity/larpcity-neo), with git.larpcity.xyz as fallback |
 | **Clancy** | NVIDIA and AMD | Port with its own launcher (graphics, controls and game folder are set there). | [ka1qux/clancy-larp](https://github.com/ka1qux/clancy-larp) |
-| **VODKA** | NVIDIA RTX | Larp fork by skuza tuned for frame rate and VRAM, with its own launcher. | [skuza-oss/vodka](https://github.com/skuza-oss/vodka) |
+| **VODKA** | NVIDIA RTX | Larp fork by skuza tuned for frame rate and VRAM, with its own launcher. Discontinued: see VODKA Continued. | [skuza-oss/vodka](https://github.com/skuza-oss/vodka) |
 | **MiniXS** | NVIDIA and AMD | Larp-based runtime by Androtim tuned for low RAM and VRAM use. Settings in the in-game F1 and F10 menus. | [Androtim/MiniXS](https://github.com/Androtim/MiniXS) |
 | **MotherCore** | NVIDIA RTX 20+, AMD RX 6000+, Intel Arc | Native runtime by motherforge with full DXIL translation and hardware ray tracing, with its own launcher (it downloads the DirectX Agility SDK the first time it opens). | [motherforge/mothercore](https://github.com/motherforge/mothercore) |
 | **VIctory Bogdy** | AMD (NVIDIA experimental) | AMD-first port by ByBogdy with XeSS, FSR and optional DLSS, run from its own launcher (the V2 runtime is installed from the launcher's Versions page). Needs a CPU with AVX2, BMI2 and FMA. | ByBogdy/victory-bogdy (GTAHub) |
 | **Larp More Better** | NVIDIA and AMD | Larp-based runtime with its own desktop launcher and PS5 Pro, Series X and Series S profiles; DLSS and frame generation on NVIDIA. Needs a CPU with AVX2. | [larp-more-better/larp-more-better](https://github.com/larp-more-better/larp-more-better) |
+| **Darner** | NVIDIA GTX 16 / RTX, AMD RX 6000+, Intel Arc | Single-program port by TrustNo1 with DLSS, FSR, XeSS frame generation and ray tracing, set in the in-game F1 menu. Series X or Series S. | TrustNo1/Darner (GTAHub) |
+| **Tequila** | NVIDIA RTX | VODKA-based port by recompdev focused on picture quality and steady frame pacing, with its own launcher. | [recompdev/tequila](https://github.com/recompdev/tequila) |
+| **VODKA Continued** | NVIDIA RTX (AMD RX 6000+ experimental) | Carries on from the last VODKA, which was discontinued, with lower memory use and a new launcher. Same saves as VODKA. | ClemEsBot1/vodka-continued (GTAHub), with codefloe.com as fallback |
 
 Missing one? [Request it](https://github.com/glkmax/Ignite/issues/new?template=provider-request.yml) or
 [add it yourself](CONTRIBUTING.md).

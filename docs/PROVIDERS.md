@@ -248,7 +248,8 @@ pass a local `settings.rs` after the port name) and commit the new JSON.
 `crates/larp-game/src/settings.rs` in skuza-oss/vodka, `node scripts/port-graphics.mjs vodka`) and shows every
 option in it, the missing ones at the port's default. Changing one that is not in the file adds the line at the
 end of its section (`[picture]` or `[untested]`), as VODKA's launcher does. The resolution is left out: VODKA's
-launcher gives it at start, from its own config.
+launcher gives it at start, from its own config. **Tequila** and **VODKA Continued** are VODKA forks and work the
+same way, each with its own table (`catalogs/tequila.json` and `catalogs/vodka-continued.json`, same script).
 
 The options Clancy's Play writes from its own `launcher.ini` on every start (language, resolution, frame
 rate, upscaler and its mode and sharpening, frame generation and generator, exposure, texture detail and
