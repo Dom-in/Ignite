@@ -537,7 +537,7 @@ test('catálogo com 55 ports: busca, filtros, consulta sob demanda e changelog',
   const providersFile = join(root, 'providers-55.json')
   const many = Array.from({ length: 55 }, (_, i) => {
     const n = String(i + 1).padStart(2, '0')
-    return { id: `m${n}`, name: `Port ${n}`, description: i === 36 ? 'Port com ação no áudio' : `Port número ${n}`, repo: `muitos/p${n}`, play: '{port}\jogar.bat' }
+    return { id: `m${n}`, name: `Port ${n}`, description: i === 36 ? 'Port com ação no áudio' : i === 0 ? `${'Long description of what this port needs. '.repeat(9)}The end.` : `Port número ${n}`, repo: `muitos/p${n}`, play: '{port}\jogar.bat' }
   })
   writeFileSync(providersFile, JSON.stringify({ providers: many }))
   const antes = pedidosGithub.length
@@ -555,6 +555,22 @@ test('catálogo com 55 ports: busca, filtros, consulta sob demanda e changelog',
   await page.getByRole('button', { name: /Já tenho o jogo/ }).click()
   await expect(page.locator('.provider')).toHaveCount(55)
   await expect(page.locator('.indice__topo')).toContainText('Ports 55')
+
+  // a description that does not fit: "Ver mais" shows the whole text and the page still fits the window
+  const about = page.locator('.ficha__descricao')
+  const hidden = (): Promise<boolean> => about.evaluate((el) => getComputedStyle(el).overflowY === 'hidden' && el.scrollHeight > el.clientHeight + 1)
+  expect(await hidden()).toBe(true)
+  await page.screenshot({ path: 'test-results/description-closed.png' })
+  await page.getByRole('button', { name: 'Ver mais' }).click()
+  expect(await hidden()).toBe(false)
+  const fit = await page.evaluate(() => {
+    const h = (s: string): DOMRect => document.querySelector(s)!.getBoundingClientRect()
+    return { page: document.documentElement.scrollHeight <= document.documentElement.clientHeight, footer: h('.ficha__rodape').bottom <= h('.cena').bottom + 1, timeline: h('.linha-versoes').height >= 60, target: h('.port-about__toggle').height >= 40 }
+  })
+  await page.screenshot({ path: 'test-results/description-open.png' })
+  expect(fit).toEqual({ page: true, footer: true, timeline: true, target: true })
+  await page.getByRole('button', { name: 'Ver menos' }).click()
+  expect(await hidden()).toBe(true)
 
   // nada instalado: abrir o catálogo consulta só o escolhido, não os 55 (limite de 60/h do GitHub)
   await expect(page.locator('.versao')).toHaveCount(2)

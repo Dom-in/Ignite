@@ -1480,6 +1480,36 @@ function OptiScalerLine({ p }: { p: ProviderInfo }): React.JSX.Element | null {
   )
 }
 
+/** The port's description: a short summary, with a button for the rest when it does not fit. */
+function Description({ text }: { text: string }): React.JSX.Element {
+  const t = useT().providers
+  const ref = useRef<HTMLParagraphElement>(null)
+  const [open, setOpen] = useState(false)
+  const [clipped, setClipped] = useState(false)
+  // open, nothing is clipped: the last answer stands, so the button stays to close it
+  useEffect(() => {
+    const el = ref.current
+    if (!el || open) return
+    const measure = (): void => setClipped(el.scrollHeight > el.clientHeight + 1)
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [text, open])
+  return (
+    <div className="port-about">
+      <p ref={ref} id="port-about-text" className="ficha__descricao" data-open={open || undefined} tabIndex={open ? 0 : undefined}>
+        {text}
+      </p>
+      {clipped && (
+        <button className="botao-texto port-about__toggle" aria-expanded={open} aria-controls="port-about-text" onClick={() => setOpen(!open)}>
+          {open ? t.aboutLess : t.aboutMore}
+        </button>
+      )}
+    </div>
+  )
+}
+
 function Ficha({ p, showPrerelease, aba, setAba, pcGpu, portwatchUrl }: { p: ProviderInfo; showPrerelease: boolean; aba: Aba; setAba: (a: Aba) => void; pcGpu: string | null; portwatchUrl: string | null }): React.JSX.Element {
   const act = useLauncher((s) => s.act)
   const [chosen] = useChosen(p, showPrerelease)
@@ -1531,7 +1561,7 @@ function Ficha({ p, showPrerelease, aba, setAba, pcGpu, portwatchUrl }: { p: Pro
           {p.error ?? p.releasesError}
         </p>
       )}
-      {p.description && <p className="ficha__descricao">{p.description}</p>}
+      {p.description && <Description text={p.description} />}
       <PortwatchLine p={p} gpu={pcGpu} url={portwatchUrl} />
       <ActivityLine p={p} gpu={pcGpu} />
       <OptiScalerLine p={p} />

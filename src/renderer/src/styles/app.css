@@ -1287,6 +1287,30 @@ select.campo:disabled {
     -webkit-line-clamp: 1;
   }
 }
+.port-about {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--e-2);
+  flex: none;
+}
+.port-about .ficha__descricao {
+  flex: 1;
+  min-width: 0;
+}
+/* the whole text; in a short window it scrolls here instead of pushing the versions out */
+.port-about .ficha__descricao[data-open] {
+  display: block;
+  max-height: min(calc(6 * var(--lh-corpo) * var(--t-corpo)), 22vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--linha-forte) transparent;
+}
+.port-about__toggle {
+  flex: none;
+  /* keeps the full click target without making a one-line summary taller */
+  margin-block: -10px;
+}
 
 /*
  * Newer save in another port: asked on opening the port, above the tabs. Not a card (the ficha is already
