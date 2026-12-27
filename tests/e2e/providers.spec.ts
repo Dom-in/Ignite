@@ -300,9 +300,17 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
   await expect(notes.locator('.md code')).toHaveText('0x887A0005')
   await expect(notes.locator('.md a')).toHaveAttribute('href', 'https://github.com/teste/p1/issues/1')
   await expect(notes.locator('.md')).not.toContainText('**')
-  await notes.getByRole('button', { name: 'Original' }).click()
+  // the language button is above the text, so long notes don't hide it
+  const language = notes.getByRole('button', { name: 'Original' })
+  expect((await language.boundingBox())!.y).toBeLessThan((await notes.locator('.md').boundingBox())!.y)
+  await language.click()
   await expect(notes.locator('.md')).toContainText('Faster')
   await notes.getByRole('button', { name: 'Em português' }).click()
+  // and it is in the overview too
+  await page.getByRole('tab', { name: 'Visão geral' }).click()
+  await page.locator('.overview').getByRole('button', { name: 'Original' }).click()
+  await expect(page.locator('.overview .md')).toContainText('Faster')
+  await page.getByRole('tab', { name: /Versões/ }).click()
   const slot1 = join(ports, 'p1', 'data', 'saves', 'slot1.sav')
   mkdirSync(join(slot1, '..'), { recursive: true })
   writeFileSync(slot1, 'progresso na 1.0.0')

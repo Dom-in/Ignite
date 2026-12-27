@@ -422,17 +422,20 @@ function Notas({ text, short = false }: { text: string | undefined; short?: bool
 
   if (text === undefined) return <p className="nota versao__sem">{t.loadingNotes}</p>
   if (!text.trim()) return <p className="nota versao__sem">{t.noNotes}</p>
+  // whole notes are long: the button goes above them, not at the end
+  const language = split.pt && split.original && (
+    <button className="botao-texto botao-texto--colado link" onClick={() => setTrocado(!trocado)}>
+      <Languages size={16} strokeWidth={2} aria-hidden="true" />
+      {original ? t.inPortuguese : t.original}
+    </button>
+  )
   return (
     <div className="versao__notas">
+      {!short && language}
       <div className="versao__texto" data-short={short || undefined}>
         <Markdown text={shown} />
       </div>
-      {split.pt && !short && (
-        <button className="botao-texto botao-texto--colado" onClick={() => setTrocado(!trocado)}>
-          <Languages size={16} strokeWidth={2} aria-hidden="true" />
-          {original ? t.inPortuguese : t.original}
-        </button>
-      )}
+      {short && language}
     </div>
   )
 }

@@ -47,6 +47,7 @@ describe('markdown das releases', () => {
     const s = splitPortuguese(notes)
     expect(s.pt).toBe('## Novidades da 1.6.1\n\n- b')
     expect(s.original).toContain("What's new")
+    expect(splitPortuguese('## Port 2.2 (test build)\n- a\n\n## Port 2.2 (versão de teste)\n- b').pt).toBe('## Port 2.2 (versão de teste)\n- b')
     expect(splitPortuguese('## What\'s new\n- a').pt).toBeNull()
   })
 })

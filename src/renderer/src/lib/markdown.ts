@@ -212,7 +212,7 @@ export function inlineText(c: Inline[]): string {
  */
 export function splitPortuguese(notes: string): { pt: string | null; original: string } {
   const lines = notes.replace(/\r\n?/g, '\n').split('\n')
-  const at = lines.findIndex((l) => /^\s{0,3}#{1,6}\s+.*(novidades|portugu[eê]s|pt-?br|mudan[cç]as|o que mudou)/i.test(l))
+  const at = lines.findIndex((l) => /^\s{0,3}#{1,6}\s+.*(novidades|portugu[eê]s|pt-?br|mudan[cç]as|o que mudou|vers[aã]o)/i.test(l))
   if (at <= 0) return { pt: null, original: notes }
   return { pt: lines.slice(at).join('\n').trim(), original: lines.slice(0, at).join('\n').trim() }
 }
