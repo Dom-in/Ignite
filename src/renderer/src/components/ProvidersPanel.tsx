@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownToLine,
+  ArrowUp,
   ArrowUpCircle,
   Archive,
   Download,
@@ -28,6 +29,7 @@ import type {
   GraphicsSkip,
   LauncherState,
   ProviderInfo,
+  ProvidersState,
   ProviderTask,
   ProviderVersion,
   ReleaseNote,
@@ -42,13 +44,12 @@ import { splitPortuguese } from '../lib/markdown'
 import { isOlder, newerSaveSource, offerKey, saveTime } from '../lib/saves'
 import { useLauncher, useT } from '../store/launcher'
 import { Markdown } from './Markdown'
+import { PortIcon } from './PortIcon'
 import { Tabular } from './Tabular'
 
 /*
- * Tela de ports (jogo pronto). Estrutura dominante: índice + prontuário.
- * À esquerda, o índice pesquisável (aguenta dezenas de ports); à direita, a ficha do escolhido,
- * cujo miolo é a linha do tempo das versões com o changelog de cada uma. Escolher a versão é
- * clicar nela na linha do tempo (substitui o seletor).
+ * Ports screen (game ready): the list with every icon on the left, the page of the chosen port on the right.
+ * The page has the one big action on top (Play or Install) and four tabs: overview, versions, saves, graphics.
  */
 
 type T = Messages['providers']
@@ -74,12 +75,12 @@ function visibleVersions(p: ProviderInfo, showPrerelease: boolean): ProviderVers
   return p.versions.filter((v) => showPrerelease || !v.prerelease || v.tag === p.installed?.tag)
 }
 
-/** Versão escolhida na linha do tempo; se sumiu (filtro de pre-release), volta para a instalada ou a mais nova. */
+/** Versão escolhida na linha do tempo; se sumiu (filtro de pre-release), volta para a atualização, a instalada ou a mais nova. */
 function useChosen(p: ProviderInfo, showPrerelease: boolean): [string, (tag: string) => void] {
   const stored = useLauncher((s) => s.chosenVersion[p.id])
   const setStored = useLauncher((s) => s.setChosenVersion)
   const versions = visibleVersions(p, showPrerelease)
-  const fallback = p.installed?.tag ?? p.latestTag ?? versions[0]?.tag ?? ''
+  const fallback = (p.updateAvailable ? p.latestTag : null) ?? p.installed?.tag ?? p.latestTag ?? versions[0]?.tag ?? ''
   const chosen = stored && versions.some((v) => v.tag === stored) ? stored : fallback
   return [chosen, (tag) => setStored(p.id, tag)]
 }
@@ -96,38 +97,6 @@ type Filtro = 'todos' | 'instalados' | 'atualizar'
 
 // ---------------------------------------------------------------- índice
 
-/** Ícones já pedidos ao main (id|chave → data URL): a linha e a ficha usam o mesmo, sem pedir de novo. */
-const icones = new Map<string, string | null>()
-
-/**
- * Ícone do port, tirado do repositório dele (o do launcher do port ou o avatar do dono). Enquanto não chega,
- * ou se não há, a inicial do nome: nada de arte inventada.
- */
-function PortIcon({ p, tamanho }: { p: ProviderInfo; tamanho: 'linha' | 'ficha' }): React.JSX.Element {
-  const act = useLauncher((s) => s.act)
-  const k = p.iconKey ? `${p.id}|${p.iconKey}` : null
-  const [src, setSrc] = useState<string | null>(k ? (icones.get(k) ?? null) : null)
-  useEffect(() => {
-    if (!k) return setSrc(null)
-    if (icones.has(k)) return setSrc(icones.get(k)!)
-    let live = true
-    void act('port:icon', p.id).then((u) => {
-      icones.set(k, u ?? null)
-      if (live) setSrc(u ?? null)
-    })
-    return () => {
-      live = false
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [k])
-  const px = tamanho === 'ficha' ? 48 : 32
-  return (
-    <span className="port-icone" data-tamanho={tamanho} aria-hidden="true">
-      {src ? <img src={src} alt="" width={px} height={px} draggable={false} /> : <span className="port-icone__inicial">{p.name.trim().charAt(0)}</span>}
-    </span>
-  )
-}
-
 function ProviderRow({ p, selected }: { p: ProviderInfo; selected: boolean }): React.JSX.Element {
   const act = useLauncher((s) => s.act)
   const t = useT().providers
@@ -140,7 +109,7 @@ function ProviderRow({ p, selected }: { p: ProviderInfo; selected: boolean }): R
   return (
     <label ref={ref} className="provider" data-selecionado={selected || undefined}>
       <input type="radio" name="provider" className="provider__radio" checked={selected} onChange={() => void act('provider:select', p.id)} />
-      <PortIcon p={p} tamanho="linha" />
+      <PortIcon p={p} size={44} />
       <span className="provider__texto">
         <span className="provider__linha">
           <span className="provider__nome">{p.name}</span>
@@ -160,6 +129,11 @@ function ProviderRow({ p, selected }: { p: ProviderInfo; selected: boolean }): R
           {meta.text}
         </span>
       </span>
+      {p.updateAvailable && !p.task && (
+        <span className="provider__update" aria-hidden="true">
+          <ArrowUp size={16} strokeWidth={2.5} />
+        </span>
+      )}
       {p.task?.kind === 'download' && p.task.fraction !== null && (
         <span className="provider__barra" style={{ '--p': p.task.fraction } as React.CSSProperties} aria-hidden="true" />
       )}
@@ -249,7 +223,8 @@ function Indice({ state, current }: { state: LauncherState; current: ProviderInf
   }
   const shown = useMemo(() => {
     const q = norm(query.trim())
-    return list.filter((p) => {
+    const ordered = [...list.filter((p) => p.installed), ...list.filter((p) => !p.installed)]
+    return ordered.filter((p) => {
       if (filtro === 'instalados' && !p.installed) return false
       if (filtro === 'atualizar' && !(p.installed && p.updateAvailable)) return false
       return !q || norm(`${p.name} ${p.description} ${p.repo} ${p.id}`).includes(q)
@@ -265,15 +240,6 @@ function Indice({ state, current }: { state: LauncherState; current: ProviderInf
   return (
     <div className="indice">
       <div className="indice__topo">
-        <h2 className="rotulo" id="indice-titulo">
-          {t.title} <span className="indice__total num">{list.length}</span>
-        </h2>
-        <button className="botao-texto" onClick={() => void act('provider:check')} disabled={checking} title={verificarDica}>
-          <RefreshCw size={14} strokeWidth={2} className={checking ? 'girando' : undefined} aria-hidden="true" />
-          {checking ? t.checking : t.check}
-        </button>
-      </div>
-
       <label className="busca">
         <Search size={16} strokeWidth={2} aria-hidden="true" />
         <input
@@ -295,6 +261,16 @@ function Indice({ state, current }: { state: LauncherState; current: ProviderInf
           /
         </kbd>
       </label>
+      <button
+        className="botao-texto botao-icone"
+        onClick={() => void act('provider:check')}
+        disabled={checking}
+        aria-label={checking ? t.checking : t.check}
+        title={`${t.check}. ${verificarDica}`}
+      >
+        <RefreshCw size={16} strokeWidth={2} className={checking ? 'girando' : undefined} aria-hidden="true" />
+      </button>
+      </div>
 
       {novas.length > 0 && (
         <div className="novidade" role="status">
@@ -339,7 +315,7 @@ function Indice({ state, current }: { state: LauncherState; current: ProviderInf
         ))}
       </div>
 
-      <div role="radiogroup" aria-labelledby="indice-titulo" className="indice__lista">
+      <div role="radiogroup" aria-label={t.title} className="indice__lista">
         {shown.map((p) => (
           <ProviderRow key={p.id} p={p} selected={p.id === current.id} />
         ))}
@@ -350,14 +326,6 @@ function Indice({ state, current }: { state: LauncherState; current: ProviderInf
         )}
       </div>
 
-      <div className="indice__rodape">
-        <button className="botao-texto botao-texto--colado" onClick={() => void act('game:openFolder')}>
-          <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> {t.gameFolder}
-        </button>
-        <button className="botao-texto" onClick={() => void act('ports:openDir')}>
-          <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> {t.portsFolder}
-        </button>
-      </div>
     </div>
   )
 }
@@ -443,42 +411,28 @@ function useNotes(p: ProviderInfo): Record<string, string> | null {
   return notes && notes.id === p.id ? notes.map : null
 }
 
-/** Texto da versão: começa recolhido; release bilíngue mostra primeiro a parte em português (tela em pt-BR) ou o original. */
-function Notas({ text }: { text: string | undefined }): React.JSX.Element {
+/** Texto da versão, inteiro ou só o começo (`short`); release bilíngue mostra primeiro a parte em português (tela em pt-BR) ou o original. */
+function Notas({ text, short = false }: { text: string | undefined; short?: boolean }): React.JSX.Element {
   const t = useT().providers
   const ptFirst = useLauncher((s) => s.state?.locale) === 'pt-BR'
-  const [aberto, setAberto] = useState(false)
   const [trocado, setTrocado] = useState(false)
   const original = ptFirst === trocado
-  const [corta, setCorta] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
   const split = useMemo(() => splitPortuguese(text ?? ''), [text])
   const shown = split.pt && !original ? split.pt : split.original || split.pt || ''
-  useLayoutEffect(() => {
-    const el = box.current
-    if (el) setCorta(el.scrollHeight > el.clientHeight + 2)
-  }, [shown, aberto])
 
   if (text === undefined) return <p className="nota versao__sem">{t.loadingNotes}</p>
   if (!text.trim()) return <p className="nota versao__sem">{t.noNotes}</p>
   return (
     <div className="versao__notas">
-      <div ref={box} className="versao__texto" data-aberto={aberto || undefined}>
+      <div className="versao__texto" data-short={short || undefined}>
         <Markdown text={shown} />
       </div>
-      <div className="versao__mais">
-        {(corta || aberto) && (
-          <button className="botao-texto botao-texto--colado" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
-            {aberto ? t.showLess : t.showAll}
-          </button>
-        )}
-        {split.pt && (
-          <button className="botao-texto" onClick={() => setTrocado(!trocado)}>
-            <Languages size={14} strokeWidth={2} aria-hidden="true" />
-            {original ? t.inPortuguese : t.original}
-          </button>
-        )}
-      </div>
+      {split.pt && !short && (
+        <button className="botao-texto botao-texto--colado" onClick={() => setTrocado(!trocado)}>
+          <Languages size={16} strokeWidth={2} aria-hidden="true" />
+          {original ? t.inPortuguese : t.original}
+        </button>
+      )}
     </div>
   )
 }
@@ -487,7 +441,7 @@ function Badges({ v, p }: { v: ProviderVersion; p: ProviderInfo }): React.JSX.El
   const t = useT().providers
   return (
     <span className="selos">
-      {v.tag === p.installed?.tag && <span className="selo" data-tom="ok">{t.badgeInstalled}</span>}
+      {v.tag === p.installed?.tag && <span className="selo" data-tom="on">{t.badgeInstalled}</span>}
       {v.tag === p.latestTag && <span className="selo" data-tom="novo">{t.badgeLatest}</span>}
       {v.prerelease && <span className="selo">{t.badgePrerelease}</span>}
       {v.size === null && <span className="selo" data-tom="erro">{t.badgeNoFile}</span>}
@@ -495,76 +449,47 @@ function Badges({ v, p }: { v: ProviderVersion; p: ProviderInfo }): React.JSX.El
   )
 }
 
-type Aba = 'versoes' | 'saves' | 'graficos'
+type Tab = 'overview' | 'versions' | 'saves' | 'graphics'
 
-/**
- * Miolo da ficha: abas Versões (linha do tempo com changelog), Saves e Gráficos. As duas ocupam o mesmo lugar e
- * rolam por dentro; o rodapé (Jogar) fica.
- */
-function Secoes({
-  p,
-  showPrerelease,
-  aba,
-  setAba,
-  saves
-}: {
-  p: ProviderInfo
-  showPrerelease: boolean
-  aba: Aba
-  setAba: (a: Aba) => void
-  saves: SavesData
-}): React.JSX.Element {
-  const act = useLauncher((s) => s.act)
+/** Tabs of the port page. The whole page scrolls, so each one takes the height it needs. */
+function Sections({ p, state, tab, setTab, saves }: { p: ProviderInfo; state: ProvidersState; tab: Tab; setTab: (t: Tab) => void; saves: SavesData }): React.JSX.Element {
   const t = useT().providers
-  const versions = visibleVersions(p, showPrerelease)
-  const novas = p.installed ? versions.filter((v) => v.publishedAt > p.installed!.publishedAt).length : 0
-  const atual: Aba = (aba === 'saves' && p.hasSaves) || (aba === 'graficos' && p.hasGraphics) ? aba : 'versoes'
-  const tabs: { id: Aba; label: React.ReactNode }[] = [
-    {
-      id: 'versoes',
-      label: (
-        <>
-          {t.versions} {versions.length > 0 && <span className="num">{versions.length}</span>}
-        </>
-      )
-    },
+  const notes = useNotes(p)
+  const count = visibleVersions(p, state.showPrerelease).length
+  const current: Tab = (tab === 'saves' && !p.hasSaves) || (tab === 'graphics' && !p.hasGraphics) ? 'overview' : tab
+  const tabs: { id: Tab; label: string; count?: number }[] = [
+    { id: 'overview', label: t.overview },
+    { id: 'versions', label: t.versions, count },
     ...(p.hasSaves ? [{ id: 'saves' as const, label: t.saves }] : []),
-    ...(p.hasGraphics ? [{ id: 'graficos' as const, label: t.graphics }] : [])
+    ...(p.hasGraphics ? [{ id: 'graphics' as const, label: t.graphics }] : [])
   ]
   return (
-    <section className="versoes">
-      <div className="versoes__topo">
+    <section className="sections">
+      <div className="sections__top">
         <div className="abas" role="tablist" aria-label={t.sectionsOf(p.name)}>
-          {tabs.map((tab) => (
+          {tabs.map((x) => (
             <button
-              key={tab.id}
+              key={x.id}
               role="tab"
-              id={`aba-${tab.id}-${p.id}`}
-              aria-selected={atual === tab.id}
-              aria-controls={`painel-${tab.id}-${p.id}`}
+              id={`tab-${x.id}`}
+              aria-selected={current === x.id}
+              aria-controls="tab-panel"
               className="aba"
-              onClick={() => setAba(tab.id)}
+              onClick={() => setTab(x.id)}
             >
-              {tab.label}
+              {x.label}
+              {x.count ? <span className="aba__count num">{x.count}</span> : null}
             </button>
           ))}
-          {atual === 'versoes' && novas > 0 && (
-            <span className="versoes__novas nota">
-              {t.newSince(novas, p.installed!.tag)}
-            </span>
-          )}
         </div>
-        {atual === 'versoes' && (
-          <label className="caixa">
-            <input type="checkbox" checked={showPrerelease} onChange={(e) => void act('provider:setPrerelease', e.target.checked)} />
-            {t.showPrereleases}
-          </label>
-        )}
+        <OpenWith p={p} />
       </div>
-      <div className="versoes__painel" role="tabpanel" id={`painel-${atual}-${p.id}`} aria-labelledby={`aba-${atual}-${p.id}`}>
-        {atual === 'versoes' ? (
-          <LinhaDoTempo p={p} showPrerelease={showPrerelease} />
-        ) : atual === 'saves' ? (
+      <div role="tabpanel" id="tab-panel" aria-labelledby={`tab-${current}`}>
+        {current === 'overview' ? (
+          <Overview p={p} state={state} notes={notes} saves={saves} setTab={setTab} />
+        ) : current === 'versions' ? (
+          <Versions p={p} showPrerelease={state.showPrerelease} notes={notes} />
+        ) : current === 'saves' ? (
           <SavesView p={p} saves={saves} />
         ) : (
           <GraficosView p={p} />
@@ -574,61 +499,210 @@ function Secoes({
   )
 }
 
-function LinhaDoTempo({ p, showPrerelease }: { p: ProviderInfo; showPrerelease: boolean }): React.JSX.Element {
-  const versions = visibleVersions(p, showPrerelease)
-  const [chosen, setChosen] = useChosen(p, showPrerelease)
-  const notes = useNotes(p)
-  const busy = p.task !== null
-  const t = useT().providers
+/** Way the Play button opens the port, for ports with more than one (their own launcher, Series X, Series S). */
+function usePlayOption(p: ProviderInfo): number {
+  const stored = useLauncher((s) => s.playOption[p.id]) ?? 0
+  return stored < p.playOptions.length ? stored : 0
+}
 
+function OpenWith({ p }: { p: ProviderInfo }): React.JSX.Element | null {
+  const setPlayOption = useLauncher((s) => s.setPlayOption)
+  const chosen = usePlayOption(p)
+  const t = useT().providers
+  // a single way still shows when it has a name (the port's own launcher): it says what Play opens
+  const named = p.playOptions.some((label) => label !== t.play)
+  if (!p.installed || !named) return null
+  return (
+    <div className="open-with" role="radiogroup" aria-label={t.openWith}>
+      <span className="nota" aria-hidden="true">
+        {t.openWith}
+      </span>
+      {p.playOptions.map((label, i) => (
+        <label key={label} className="open-with__option">
+          <input type="radio" name="open-with" checked={i === chosen} onChange={() => setPlayOption(p.id, i)} />
+          {label}
+        </label>
+      ))}
+    </div>
+  )
+}
+
+function Overview({
+  p,
+  state,
+  notes,
+  saves,
+  setTab
+}: {
+  p: ProviderInfo
+  state: ProvidersState
+  notes: Record<string, string> | null
+  saves: SavesData
+  setTab: (t: Tab) => void
+}): React.JSX.Element {
+  const act = useLauncher((s) => s.act)
+  const t = useT().providers
+  const tag = p.latestTag ?? p.installed?.tag ?? null
+  const latest = p.versions.find((v) => v.tag === tag)
+  const current = saves.ov?.current
+  const savedAt = current ? saveTime(current) : null
   return (
     <>
-      {versions.length === 0 ? (
-        <p className="versoes__vazio">
-          {p.fetching ? (
-            <>
-              <LoaderCircle size={14} strokeWidth={2} className="girando" aria-hidden="true" /> {t.fetchingVersions(p.site)}
-            </>
-          ) : p.releasesError ? (
-            t.versionsUnavailable
-          ) : (
-            t.noReleases
-          )}
-        </p>
-      ) : (
-        <ol className="linha-versoes" role="radiogroup" aria-label={t.versionOf(p.name)}>
-          {versions.map((v) => (
-            <li
-              key={v.tag}
-              className="versao"
-              data-escolhida={v.tag === chosen || undefined}
-              data-instalada={v.tag === p.installed?.tag || undefined}
-              data-nova={(p.installed && v.publishedAt > p.installed.publishedAt) || undefined}
-            >
-              <label className="versao__topo">
-                <input
-                  type="radio"
-                  name={`versao-${p.id}`}
-                  className="versao__radio"
-                  checked={v.tag === chosen}
-                  disabled={busy || v.size === null}
-                  onChange={() => setChosen(v.tag)}
-                />
-                <span className="versao__ponto" aria-hidden="true" />
-                <span className="versao__tag">{v.tag}</span>
-                {v.name !== v.tag && <span className="versao__nome">{v.name}</span>}
-                <Badges v={v} p={p} />
-                <span className="versao__quando nota">
-                  {formatDate(v.publishedAt)}
-                  {v.size ? ` · ${formatBytes(v.size)}` : ''}
-                </span>
-              </label>
-              <Notas text={notes ? (notes[v.tag] ?? '') : undefined} />
-            </li>
-          ))}
-        </ol>
-      )}
+      <Facts p={p} gpu={state.pcGpu} />
+      <div className="overview">
+        <section className="card">
+          <div className="card__top">
+            <h3 className="card__title">{tag ? t.whatsNew(tag) : t.versions}</h3>
+            {tag && (
+              <button className="botao-texto link" onClick={() => setTab('versions')}>
+                {t.seeVersions}
+              </button>
+            )}
+          </div>
+          {tag ? <Notas text={notes ? (notes[tag] ?? '') : undefined} short /> : <NoVersions p={p} />}
+        </section>
+        {p.installed ? (
+          (p.hasSaves || p.hasGraphics || p.optiscaler) && (
+            <section className="card summary">
+              {p.hasSaves && (
+                <div className="summary__row">
+                  <div>
+                    <strong>{t.saves}</strong>
+                    <p className="nota">
+                      {current ? [t.files(current.files), savedAt ? t.savedOn(formatDateTime(savedAt)) : null].filter(Boolean).join(', ') : t.noSavesYet}
+                    </p>
+                  </div>
+                  <button className="botao-texto link" onClick={() => setTab('saves')}>
+                    {t.seeSaves}
+                  </button>
+                </div>
+              )}
+              {p.hasGraphics && (
+                <div className="summary__row">
+                  <div>
+                    <strong>{t.graphics}</strong>
+                    <p className="nota">{t.graphicsRow}</p>
+                  </div>
+                  <button className="botao-texto link" onClick={() => setTab('graphics')}>
+                    {t.adjust}
+                  </button>
+                </div>
+              )}
+              <OptiScalerRow p={p} />
+            </section>
+          )
+        ) : (
+          <section className="card">
+            <h3 className="card__title">{t.beforeInstall}</h3>
+            <ul className="before">
+              {latest?.size ? <li>{t.downloadOf(formatBytes(latest.size))}</li> : null}
+              <li title={state.portsDir}>{t.goesTo(state.portsDir)}</li>
+              {p.hasSaves && <li>{t.importAfterInstall}</li>}
+            </ul>
+          </section>
+        )}
+      </div>
+      <div className="page-links">
+        <button className="botao-texto" onClick={() => void act('provider:openPage', p.id, null)} title={t.openOn(p.repo, p.site)}>
+          <ExternalLink size={16} strokeWidth={2} aria-hidden="true" /> {t.pageLink(p.site)}
+        </button>
+        {p.portwatch && state.portwatchUrl && (
+          <button className="botao-texto" onClick={() => void act('shell:openLink', state.portwatchUrl!)} title={t.pwOpenTip}>
+            <ExternalLink size={16} strokeWidth={2} aria-hidden="true" /> {t.pwOpen}
+          </button>
+        )}
+        {p.activity && !p.portwatch?.fps && (
+          <button className="botao-texto" onClick={() => void act('shell:openLink', p.activity!.url)} title={t.actOpenTip}>
+            <ExternalLink size={16} strokeWidth={2} aria-hidden="true" /> actiVIty
+          </button>
+        )}
+        {p.installed && !p.task && (
+          <>
+            <button className="botao-texto" onClick={() => void act('provider:openFolder', p.id)}>
+              <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> {t.openFolder}
+            </button>
+            <RemoveButton id={p.id} />
+          </>
+        )}
+      </div>
     </>
+  )
+}
+
+function NoVersions({ p }: { p: ProviderInfo }): React.JSX.Element {
+  const t = useT().providers
+  return (
+    <p className="versoes__vazio">
+      {p.fetching ? (
+        <>
+          <LoaderCircle size={14} strokeWidth={2} className="girando" aria-hidden="true" /> {t.fetchingVersions(p.site)}
+        </>
+      ) : p.releasesError ? (
+        t.versionsUnavailable
+      ) : (
+        t.noReleases
+      )}
+    </p>
+  )
+}
+
+/** Every version on the left; what changed in the chosen one, and the button to go to it, on the right. */
+function Versions({ p, showPrerelease, notes }: { p: ProviderInfo; showPrerelease: boolean; notes: Record<string, string> | null }): React.JSX.Element {
+  const act = useLauncher((s) => s.act)
+  const t = useT().providers
+  const versions = visibleVersions(p, showPrerelease)
+  const [chosen, setChosen] = useChosen(p, showPrerelease)
+  const v = versions.find((x) => x.tag === chosen)
+  const newer = p.installed ? versions.filter((x) => x.publishedAt > p.installed!.publishedAt).length : 0
+  return (
+    <div className="versions">
+      <div className="versions__side">
+        {newer > 0 && <p className="nota versions__newer">{t.newSince(newer, p.installed!.tag)}</p>}
+        {versions.length > 0 && (
+          <div className="versions__list" role="radiogroup" aria-label={t.versionOf(p.name)}>
+            {versions.map((x) => (
+              <label key={x.tag} className="versao" data-nova={(p.installed && x.publishedAt > p.installed.publishedAt) || undefined}>
+                <input type="radio" name="version" checked={x.tag === chosen} onChange={() => setChosen(x.tag)} />
+                <span className="versao__texto-linha">
+                  <span className="versao__tag">{x.tag}</span>
+                  <Badges v={x} p={p} />
+                </span>
+                <span className="nota versao__quando">{formatDate(x.publishedAt)}</span>
+              </label>
+            ))}
+          </div>
+        )}
+        <label className="caixa">
+          <input type="checkbox" checked={showPrerelease} onChange={(e) => void act('provider:setPrerelease', e.target.checked)} />
+          {t.showPrereleases}
+        </label>
+      </div>
+      <section className="card version-notes">
+        {v ? (
+          <>
+            <h3 className="card__title">{t.whatsNew(v.tag)}</h3>
+            <p className="nota">{[v.name !== v.tag ? v.name : null, formatDate(v.publishedAt), v.size ? formatBytes(v.size) : null].filter(Boolean).join(' · ')}</p>
+            <VersionAction p={p} v={v} />
+            <Notas text={notes ? (notes[v.tag] ?? '') : undefined} />
+          </>
+        ) : (
+          <NoVersions p={p} />
+        )}
+      </section>
+    </div>
+  )
+}
+
+/** Goes to the chosen version: update, roll back, or install that one. Nothing when it is the installed one. */
+function VersionAction({ p, v }: { p: ProviderInfo; v: ProviderVersion }): React.JSX.Element | null {
+  const act = useLauncher((s) => s.act)
+  const t = useT().providers
+  if (p.task || v.size === null || v.tag === p.installed?.tag) return null
+  const label = !p.installed ? t.installVersion(v.tag) : v.publishedAt > p.installed.publishedAt ? t.updateTo(v.tag) : t.rollbackTo(v.tag)
+  return (
+    <button className="botao version-notes__action" onClick={() => void act('provider:install', p.id, v.tag)}>
+      {label}
+    </button>
   )
 }
 
@@ -839,11 +913,19 @@ function SavesView({ p, saves }: { p: ProviderInfo; saves: SavesData }): React.J
   }
   return (
     <div className="saves">
-      <div className="saves__atual">
+      <p className="saves__aviso" role="status">
+        {aviso}
+      </p>
+      <section className="card saves__atual">
         <div className="saves__texto">
           <p className="saves__titulo">
             {!p.installed ? t.installToUseSaves(p.name) : ov.current ? t.savesOf(p.name, p.installed.tag) : t.noSavesYet}
           </p>
+          {p.installed && ov.current?.point?.progress != null && (
+            <p className="saves__progress">
+              <strong className="num">{formatNumber(ov.current.point.progress, 0)}%</strong> {t.gameDone}
+            </p>
+          )}
           {p.installed && ov.current?.point && <SavePointLine point={ov.current.point} className="saves__point" t={t} />}
           <p className="nota saves__meta" title={ov.path ?? undefined}>
             {p.installed && ov.current
@@ -870,14 +952,11 @@ function SavesView({ p, saves }: { p: ProviderInfo; saves: SavesData }): React.J
             <RefreshCw size={16} strokeWidth={2} className={loading ? 'girando' : undefined} aria-hidden="true" /> {t.refreshSaves}
           </button>
         </div>
-      </div>
+      </section>
 
-      <p className="saves__aviso nota" role="status">
-        {aviso}
-      </p>
-
+      <section className="card saves__from">
       <div className="saves__topo">
-        <h3 className="rotulo">{t.importInto(p.name)}</h3>
+        <h3 className="card__title">{t.importInto(p.name)}</h3>
         <div className="saves__acoes">
           {/* port instalado fora do launcher: escolhe a pasta dele e o launcher acha data952987A\saves */}
           <button className="botao-texto" disabled={!pode} onClick={() => void daPasta()} title={t.fromFolderHint}>
@@ -908,7 +987,7 @@ function SavesView({ p, saves }: { p: ProviderInfo; saves: SavesData }): React.J
               <li key={o.key} className="origem" data-older={older || undefined}>
                 <span className="origem__texto">
                   <span className="origem__nome">
-                    {o.s.portName} <span className="origem__tag">{o.s.tag}</span> <span className="selo" data-tom="ok">{t.current}</span>
+                    {o.s.portName} <span className="origem__tag">{o.s.tag}</span> <span className="selo" data-tom="on">{t.current}</span>
                     {olderBadge}
                   </span>
                   <SavePointLine point={o.s.point} className="origem__point" t={t} />
@@ -926,7 +1005,7 @@ function SavesView({ p, saves }: { p: ProviderInfo; saves: SavesData }): React.J
                   onArm={armFor(o.key, o.s)}
                   onConfirm={() => void trazer({ port: o.s.portId }, `${o.s.portName} ${o.s.tag ?? ''}`.trim())}
                 />
-                {/* lugar da lixeira das cópias: os "Trazer" ficam numa coluna só */}
+                {/* room of the bin the copies have: every "Bring" stays in one column */}
                 <span className="origem__vazio" aria-hidden="true" />
               </li>
             ) : (
@@ -962,6 +1041,7 @@ function SavesView({ p, saves }: { p: ProviderInfo; saves: SavesData }): React.J
           })}
         </ul>
       )}
+      </section>
     </div>
   )
 }
@@ -1157,7 +1237,8 @@ function GraficosView({ p }: { p: ProviderInfo }): React.JSX.Element {
   const mudancas = ov.profile?.changes ?? 0
   return (
     <div className="graficos">
-      <div className="saves__atual">
+      <section className="card graphics-profile">
+      <div className="graphics-profile__top">
         <div className="saves__texto">
           <p className="saves__titulo">{t.graphicsProfile}</p>
           <p className="nota saves__meta">{profile ? t.profileFrom(profile.fromName, profile.count, formatAgo(profile.savedAt)) : t.noProfile}</p>
@@ -1202,8 +1283,10 @@ function GraficosView({ p }: { p: ProviderInfo }): React.JSX.Element {
       {pode && auto && profile && <p className="nota graficos__fora">{t.autoNote(p.name)}</p>}
       {pode && ov.rewrittenOnPlay && !auto && <p className="nota graficos__fora">{t.rewrittenOnPlay(p.name)}</p>}
 
+      </section>
+      <section className="card">
       <div className="saves__topo">
-        <h3 className="rotulo">{t.optionsOf(p.name)}</h3>
+        <h3 className="card__title">{t.optionsOf(p.name)}</h3>
         <div className="saves__acoes">
           {ov.exists && (
             <button className="botao-texto" onClick={() => void act('graphics:openFile', p.id)} title={ov.path.replaceAll('/', '\\')}>
@@ -1242,201 +1325,158 @@ function GraficosView({ p }: { p: ProviderInfo }): React.JSX.Element {
           )}
         </div>
       )}
+      </section>
     </div>
   )
 }
 
+/** The one big button of the page (Play, Install or the progress of what is running) and what goes under it. */
 function MainAction({ p, showPrerelease }: { p: ProviderInfo; showPrerelease: boolean }): React.JSX.Element {
   const act = useLauncher((s) => s.act)
   const [chosen] = useChosen(p, showPrerelease)
+  const option = usePlayOption(p)
   const t = useT().providers
   if (p.task)
     return (
-      <button className="cta" disabled aria-busy="true">
-        <LoaderCircle size={20} strokeWidth={2} className="girando" aria-hidden="true" />
-        <span className="num">
-          <Tabular text={taskText(p.task, t)} />
-        </span>
-      </button>
+      <div className="page-action">
+        <button className="cta" disabled aria-busy="true" style={{ '--p': p.task.fraction ?? 0 } as React.CSSProperties}>
+          <span className="num">
+            <Tabular text={taskText(p.task, t)} />
+          </span>
+        </button>
+        {p.task.kind === 'download' && (
+          <button className="botao-texto" onClick={() => void act('provider:cancel', p.id)}>
+            {t.cancel}
+          </button>
+        )}
+      </div>
     )
   if (p.installed)
     return (
-      <div className="cta-grupo">
-        {p.playOptions.map((label, i) => (
-          <button key={label} className="cta" onClick={() => void act('game:play', i)}>
-            <Play size={20} strokeWidth={2} aria-hidden="true" /> {label}
+      <div className="page-action">
+        <button className="cta" onClick={() => void act('game:play', option)}>
+          <Play size={20} strokeWidth={2} fill="currentColor" aria-hidden="true" /> {t.play}
+        </button>
+        {p.updateAvailable && p.latestTag && (
+          <button className="botao" onClick={() => void act('provider:install', p.id, p.latestTag)}>
+            {t.updateTo(p.latestTag)}
           </button>
-        ))}
+        )}
       </div>
     )
-  const canInstall = visibleVersions(p, showPrerelease).some((v) => v.tag === chosen && v.size !== null)
+  const v = visibleVersions(p, showPrerelease).find((x) => x.tag === chosen)
   return (
-    <button className="cta" disabled={!canInstall} onClick={() => void act('provider:install', p.id, chosen || null)}>
-      <Download size={20} strokeWidth={2} aria-hidden="true" /> {t.install}
-    </button>
+    <div className="page-action">
+      <button className="cta" disabled={!v || v.size === null} onClick={() => void act('provider:install', p.id, chosen || null)}>
+        <Download size={20} strokeWidth={2} aria-hidden="true" /> {t.install}
+      </button>
+      {v?.size ? (
+        <span className="nota">
+          {v.tag} · {formatBytes(v.size)}
+        </span>
+      ) : null}
+    </div>
   )
 }
 
-/** Ação da versão escolhida (secundária: o CTA continua sendo Jogar). */
-function VersionAction({ p, showPrerelease }: { p: ProviderInfo; showPrerelease: boolean }): React.JSX.Element | null {
-  const act = useLauncher((s) => s.act)
-  const [chosen] = useChosen(p, showPrerelease)
-  const v = visibleVersions(p, showPrerelease).find((x) => x.tag === chosen)
-  const t = useT().providers
-  if (p.task?.kind === 'download')
-    return (
-      <button className="botao-texto botao-texto--colado" onClick={() => void act('provider:cancel', p.id)}>
-        <X size={16} strokeWidth={2} aria-hidden="true" /> {t.cancel}
-      </button>
-    )
-  if (p.task || !p.installed) return null
-  if (v && v.tag !== p.installed.tag && v.size !== null) {
-    const newer = v.publishedAt > p.installed.publishedAt
-    return (
-      <button className="botao" onClick={() => void act('provider:install', p.id, v.tag)}>
-        {newer ? <ArrowUpCircle size={16} strokeWidth={2} aria-hidden="true" /> : <Download size={16} strokeWidth={2} aria-hidden="true" />}
-        {newer ? t.updateTo(v.tag) : t.rollbackTo(v.tag)}
-      </button>
-    )
-  }
-  // escolhida = instalada, mas há versão nova: oferece direto, sem precisar escolher
-  if (p.updateAvailable && p.latestTag)
-    return (
-      <button className="botao" onClick={() => void act('provider:install', p.id, p.latestTag)}>
-        <ArrowUpCircle size={16} strokeWidth={2} aria-hidden="true" /> {t.updateTo(p.latestTag)}
-      </button>
-    )
-  return null
+interface Fact {
+  label: string
+  value: React.ReactNode
+  sub?: React.ReactNode
+  /** 0..100: draws a bar under the value */
+  bar?: number
+  tip?: string
 }
 
-/** O que o PortWatch diz do port: % na corrida, FPS médio com a placa deste PC e se é o recomendado. */
-function PortwatchLine({ p, gpu, url }: { p: ProviderInfo; gpu: string | null; url: string | null }): React.JSX.Element | null {
-  const act = useLauncher((s) => s.act)
+/**
+ * How the port does on this PC: PortWatch tests with this graphics card and, when there are none, the
+ * actiVIty estimate (rank, estimated FPS and which console profile to play on). Then the version.
+ */
+function Facts({ p, gpu }: { p: ProviderInfo; gpu: string | null }): React.JSX.Element {
   const t = useT().providers
   const pw = p.portwatch
-  const pick = p.devPick && (
-    <span className="selo" data-tom="novo" title={t.devPickTip}>
-      {t.devPickFull}
-    </span>
-  )
-  // sem dados no PortWatch: só a recomendação do desenvolvedor, se houver (com o actiVIty, ela vai junto dele)
-  if (!pw)
-    return pick && !p.activity ? (
-      <div className="portwatch">
-        {pick}
-        <span className="nota">{t.pwNotTracked}</span>
-      </div>
-    ) : null
-  const fps = (v: number): string => t.pwFps(formatNumber(v, v < 10 ? 1 : 0))
-  return (
-    <div className="portwatch" aria-label="PortWatch">
-      {pw.race !== null && (
-        <p className="portwatch__item" title={t.pwRaceTip}>
-          <span className="rotulo">{t.pwRace}</span>
-          <strong className="portwatch__valor num">{formatNumber(pw.race, 1)}%</strong>
-        </p>
-      )}
-      <p className="portwatch__item">
-        <span className="rotulo">{t.pwOnYourPc(gpu)}</span>
-        {pw.fps ? (
-          <>
-            <strong className="portwatch__valor num">{fps(pw.fps.avg)}</strong>
-            <span className="nota">
-              {t.pwFpsWhere(pw.fps.reports, pw.fps.sameCpu, pw.fps.ram)}
-              {pw.fpsRt && ` · ${t.pwFpsRt(formatNumber(pw.fpsRt.avg, pw.fpsRt.avg < 10 ? 1 : 0))}`}
-            </span>
-          </>
-        ) : pw.fpsRt ? (
-          <span className="nota">{t.pwFpsRt(formatNumber(pw.fpsRt.avg, pw.fpsRt.avg < 10 ? 1 : 0))}</span>
-        ) : (
-          <span className="nota">{t.pwNoFps}</span>
-        )}
-      </p>
-      {pw.recommended && (
-        <span className="selo" data-tom="ok" title={t.pwRecommendedTip}>
-          {t.pwRecommendedFull}
-        </span>
-      )}
-      {pick}
-      {url && (
-        <button className="botao-texto portwatch__link" onClick={() => void act('shell:openLink', url)} title={t.pwOpenTip}>
-          <ExternalLink size={16} strokeWidth={2} aria-hidden="true" /> {t.pwOpen}
-        </button>
-      )}
-    </div>
-  )
-}
-
-/**
- * O que o actiVIty diz do port quando o PortWatch não tem FPS com a placa deste PC: posição e nota no site,
- * FPS estimado com as peças deste PC e em qual perfil de console jogar (os botões Series X / Series S).
- */
-function ActivityLine({ p, gpu }: { p: ProviderInfo; gpu: string | null }): React.JSX.Element | null {
-  const act = useLauncher((s) => s.act)
-  const t = useT().providers
-  const a = p.activity
-  if (!a || p.portwatch?.fps) return null
-  const e = a.estimate
-  const fmt = (v: number): string => formatNumber(v, v < 10 ? 1 : 0)
+  const a = pw?.fps ? null : p.activity
+  const e = a?.estimate
+  const fps = (v: number): string => formatNumber(v, v < 10 ? 1 : 0)
   const profile = (c: ConsoleProfile): string => (c === 'series-x' ? 'Series X' : 'Series S')
+  const facts: Fact[] = []
+  if (pw && (pw.fps || !e))
+    facts.push({
+      label: t.pwOnYourPc(gpu),
+      value: pw.fps ? t.pwFps(fps(pw.fps.avg)) : '—',
+      sub: [pw.fps ? t.pwFpsWhere(pw.fps.reports, pw.fps.sameCpu, pw.fps.ram) : t.pwNoFps, pw.fpsRt ? t.pwFpsRt(fps(pw.fpsRt.avg)) : null].filter(Boolean).join(' · ')
+    })
+  else if (a && (e || a.missing))
+    facts.push({
+      label: t.pwOnYourPc(e?.gpu ?? gpu),
+      value: e ? t.actFps(fps(e.fps), e.measured) : '—',
+      sub: e
+        ? [t.actWhere(profile(e.profile), fps(e.low), fps(e.high), e.measured), t.actOther(profile(e.other.profile), fps(e.other.fps)), t.actRt(fps(e.fpsRt))].join(' · ')
+        : t.actMissing[a.missing!]
+    })
+  if (pw?.race != null) facts.push({ label: t.pwRace, value: `${formatNumber(pw.race, 1)}%`, bar: pw.race, tip: t.pwRaceTip })
+  if (a && a.rank !== null)
+    facts.push({
+      label: 'actiVIty',
+      value: `#${a.rank}`,
+      sub: [a.score !== null ? t.actScore(formatNumber(a.score, 0), a.verified) : null, a.status ? t.actStatus(a.status) : null].filter(Boolean).join(' · '),
+      tip: t.actTip
+    })
+  if (e)
+    facts.push({
+      label: t.actAdvice,
+      value: t.actPlayOn(profile(e.profile)),
+      sub: `${e.heavy ? t.actHeavy : e.profile === 'series-x' ? t.actWhyX : t.actWhyS}${e.approx ? ` · ${t.actApprox}` : ''}`
+    })
+  const latest = p.versions.find((v) => v.tag === p.latestTag)
+  // with the estimate the row is already full, and the version is on the button and in the header
+  if (latest && facts.length < 4)
+    facts.push({
+      label: t.version,
+      value: latest.tag,
+      sub: latest.tag === p.installed?.tag ? t.yoursFrom(formatDate(latest.publishedAt)) : t.newestFrom(formatDate(latest.publishedAt))
+    })
+  const recommended = pw?.recommended || p.activity?.recommended
+  const nothing = !pw && !p.activity
+  if (facts.length === 0 && !recommended && !p.devPick) return <></>
   return (
-    <div className="portwatch atividade" aria-label="actiVIty">
-      {a.rank !== null && (
-        <p className="portwatch__item" title={t.actTip}>
-          <span className="rotulo">actiVIty</span>
-          <strong className="portwatch__valor num">#{a.rank}</strong>
-          <span className="nota">
-            {a.score !== null && `${t.actScore(formatNumber(a.score, 0), a.verified)} · `}
-            {a.status && t.actStatus(a.status)}
-          </span>
-        </p>
-      )}
-      <p className="portwatch__item">
-        <span className="rotulo">{t.pwOnYourPc(e?.gpu ?? gpu)}</span>
-        {e ? (
-          <>
-            <strong className="portwatch__valor num">{t.actFps(fmt(e.fps), e.measured)}</strong>
-            <span className="nota">
-              {t.actWhere(profile(e.profile), fmt(e.low), fmt(e.high), e.measured)} · {t.actOther(profile(e.other.profile), fmt(e.other.fps))} ·{' '}
-              {t.actRt(fmt(e.fpsRt))}
+    <section className={a ? 'card portwatch atividade' : 'card portwatch'} aria-label={a ? 'actiVIty' : 'PortWatch'}>
+      {(recommended || p.devPick) && (
+        <p className="portwatch__pick">
+          {recommended && (
+            <span className="selo" data-tom="novo" title={p.activity?.recommended ? t.actRecommendedTip : t.pwRecommendedTip}>
+              {t.pwRecommendedFull}
             </span>
-          </>
-        ) : (
-          a.missing && <span className="nota">{t.actMissing[a.missing]}</span>
-        )}
-      </p>
-      {e && (
-        <p className="portwatch__item atividade__dica" data-tom={e.heavy ? 'alerta' : undefined} title={e.approx ? t.actApprox : undefined}>
-          <span className="rotulo">{t.actAdvice}</span>
-          <strong className="portwatch__valor">{t.actPlayOn(profile(e.profile))}</strong>
-          <span className="nota">
-            {e.heavy ? t.actHeavy : e.profile === 'series-x' ? t.actWhyX : t.actWhyS}
-            {e.approx && ` · ${t.actApprox}`}
-          </span>
+          )}
+          {p.devPick && (
+            <span className="selo" data-tom="novo" title={t.devPickTip}>
+              {t.devPickFull}
+            </span>
+          )}
+          {nothing && <span className="nota">{t.pwNotTracked}</span>}
         </p>
       )}
-      {a.recommended && (
-        <span className="selo" data-tom="ok" title={t.actRecommendedTip}>
-          {t.pwRecommendedFull}
-        </span>
-      )}
-      {!p.portwatch && p.devPick && (
-        <span className="selo" data-tom="novo" title={t.devPickTip}>
-          {t.devPickFull}
-        </span>
-      )}
-      <button className="botao-texto portwatch__link" onClick={() => void act('shell:openLink', a.url)} title={t.actOpenTip}>
-        <ExternalLink size={16} strokeWidth={2} aria-hidden="true" /> actiVIty
-      </button>
-    </div>
+      <dl className="facts" data-count={facts.length}>
+        {facts.map((f) => (
+          <div key={f.label} className="fact" title={f.tip}>
+            <dt>{f.label}</dt>
+            <dd>
+              <strong className="num">{f.value}</strong>
+              {f.bar !== undefined && <span className="fact__bar" style={{ '--p': f.bar / 100 } as React.CSSProperties} aria-hidden="true" />}
+              {f.sub && <span className="nota">{f.sub}</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   )
 }
 
 /**
- * OptiScaler no port (só nos que o providers.json oferece, e já instalados): habilitar baixa a release oficial
- * e põe ao lado do executável; remover apaga só o que o launcher pôs.
+ * OptiScaler in this port (only where providers.json offers it): turning it on downloads the official release
+ * next to the executable; removing deletes only what the launcher put there.
  */
-function OptiScalerLine({ p }: { p: ProviderInfo }): React.JSX.Element | null {
+function OptiScalerRow({ p }: { p: ProviderInfo }): React.JSX.Element | null {
   const act = useLauncher((s) => s.act)
   const t = useT().providers
   const o = p.optiscaler
@@ -1444,38 +1484,36 @@ function OptiScalerLine({ p }: { p: ProviderInfo }): React.JSX.Element | null {
   const busy = p.task !== null
   const size = o.size ? ` · ${formatBytes(o.size)}` : ''
   return (
-    <div className="portwatch optiscaler" aria-label="OptiScaler">
-      <p className="portwatch__item" title={o.manual && !o.installedTag ? t.optiManualTip : t.optiTip}>
-        <span className="rotulo">OptiScaler</span>
-        <strong className="portwatch__valor">{o.installedTag ? t.optiOn(o.installedTag) : o.manual ? t.optiManual : t.optiOff}</strong>
-      </p>
-      {!busy && !o.installedTag && (
-        <button className="botao-texto" onClick={() => void act('optiscaler:install', p.id)} title={o.manual ? t.optiManualTip : t.optiTip}>
-          <Download size={16} strokeWidth={2} aria-hidden="true" /> {o.manual ? t.optiTakeOver : t.optiEnable}
-          {size}
+    <div className="summary__row optiscaler" aria-label="OptiScaler">
+      <div title={o.manual && !o.installedTag ? t.optiManualTip : t.optiTip}>
+        <strong>OptiScaler</strong>
+        <p className="nota">{o.installedTag ? t.optiOn(o.installedTag) : o.manual ? t.optiManual : t.optiOff}</p>
+      </div>
+      <div className="summary__actions">
+        <button
+          className="botao-texto botao-icone"
+          onClick={() => void act('shell:openLink', 'https://github.com/optiscaler/OptiScaler/wiki')}
+          title={t.optiPageTip}
+          aria-label={t.optiPageTip}
+        >
+          <ExternalLink size={16} strokeWidth={2} aria-hidden="true" />
         </button>
-      )}
-      {!busy && o.installedTag && o.updateAvailable && o.latestTag && (
-        <button className="botao-texto" onClick={() => void act('optiscaler:install', p.id)}>
-          <ArrowUpCircle size={16} strokeWidth={2} aria-hidden="true" /> {t.optiUpdate(o.latestTag)}
-          {size}
-        </button>
-      )}
-      {!busy && o.installedTag && (
-        <ConfirmButton
-          label={t.optiRemove}
-          armedLabel={t.optiRemoveArmed}
-          icon={<Trash2 size={16} strokeWidth={2} aria-hidden="true" />}
-          onConfirm={() => void act('optiscaler:remove', p.id)}
-        />
-      )}
-      <button
-        className="botao-texto portwatch__link"
-        onClick={() => void act('shell:openLink', 'https://github.com/optiscaler/OptiScaler/wiki')}
-        title={t.optiPageTip}
-      >
-        <ExternalLink size={16} strokeWidth={2} aria-hidden="true" /> {t.optiPage}
-      </button>
+        {!busy && !o.installedTag && (
+          <button className="botao-texto link" onClick={() => void act('optiscaler:install', p.id)} title={o.manual ? t.optiManualTip : t.optiTip}>
+            {o.manual ? t.optiTakeOver : t.optiEnable}
+            {size}
+          </button>
+        )}
+        {!busy && o.installedTag && o.updateAvailable && o.latestTag && (
+          <button className="botao-texto link" onClick={() => void act('optiscaler:install', p.id)}>
+            {t.optiUpdate(o.latestTag)}
+            {size}
+          </button>
+        )}
+        {!busy && o.installedTag && (
+          <ConfirmButton label={t.optiRemove} armedLabel={t.optiRemoveArmed} icon={null} onConfirm={() => void act('optiscaler:remove', p.id)} />
+        )}
+      </div>
     </div>
   )
 }
@@ -1498,11 +1536,11 @@ function Description({ text }: { text: string }): React.JSX.Element {
   }, [text, open])
   return (
     <div className="port-about">
-      <p ref={ref} id="port-about-text" className="ficha__descricao" data-open={open || undefined} tabIndex={open ? 0 : undefined}>
+      <p ref={ref} id="port-about-text" className="ficha__descricao" data-open={open || undefined}>
         {text}
       </p>
       {clipped && (
-        <button className="botao-texto port-about__toggle" aria-expanded={open} aria-controls="port-about-text" onClick={() => setOpen(!open)}>
+        <button className="botao-texto link port-about__toggle" aria-expanded={open} aria-controls="port-about-text" onClick={() => setOpen(!open)}>
           {open ? t.aboutLess : t.aboutMore}
         </button>
       )}
@@ -1510,101 +1548,69 @@ function Description({ text }: { text: string }): React.JSX.Element {
   )
 }
 
-function Ficha({ p, showPrerelease, aba, setAba, pcGpu, portwatchUrl }: { p: ProviderInfo; showPrerelease: boolean; aba: Aba; setAba: (a: Aba) => void; pcGpu: string | null; portwatchUrl: string | null }): React.JSX.Element {
-  const act = useLauncher((s) => s.act)
-  const [chosen] = useChosen(p, showPrerelease)
-  const v = p.versions.find((x) => x.tag === chosen)
-  const busy = p.task !== null
+function PortPage({ p, state, tab, setTab }: { p: ProviderInfo; state: ProvidersState; tab: Tab; setTab: (t: Tab) => void }): React.JSX.Element {
   const t = useT().providers
   const saves = useSaves(p)
   const status = [
-    p.installed ? t.installedTag(p.installed.tag) : t.notInstalled,
+    p.repo,
+    p.installed ? null : t.notInstalled,
     p.fetching ? t.querying(p.site) : p.checkedAt ? t.checkedAgo(formatAgo(p.checkedAt)) : null
   ]
     .filter(Boolean)
     .join(' · ')
 
   return (
-    <article className="ficha" aria-labelledby={`ficha-${p.id}`}>
-      <header className="ficha__topo">
-        <PortIcon p={p} tamanho="ficha" />
-        <div className="ficha__titulo">
-          <h2 className="ficha__nome" id={`ficha-${p.id}`}>
-            {p.name}
-          </h2>
-          <p className="ficha__status nota" title={`${p.repo} · ${status}`}>
-            {p.repo} · {status}
+    <article className="ficha" aria-labelledby="port-name">
+      <div className="ficha__page">
+        <header className="ficha__topo">
+          <PortIcon p={p} size={112} />
+          <div className="ficha__titulo">
+            <h1 className="ficha__nome" id="port-name">
+              {p.name}
+            </h1>
+            <div className="ficha__status">
+              {p.installed && (
+                <span className="selo" data-tom="on">
+                  {t.installedTag(p.installed.tag)}
+                </span>
+              )}
+              <span className="nota" title={status}>
+                {status}
+              </span>
+            </div>
+            {p.description && <Description text={p.description} />}
+          </div>
+          <MainAction p={p} showPrerelease={state.showPrerelease} />
+        </header>
+
+        {p.fallbackFrom && (
+          <p className="ficha__reserva" role="status">
+            {t.usingFallback(p.site, p.fallbackFrom)}
           </p>
-          {p.fallbackFrom && (
-            <p className="ficha__reserva" role="status">
-              {t.usingFallback(p.site, p.fallbackFrom)}
-            </p>
-          )}
-        </div>
-        <div className="ficha__ferramentas">
-          <button className="botao-texto" onClick={() => void act('provider:openPage', p.id, null)} title={t.openOn(p.repo, p.site)}>
-            <ExternalLink size={16} strokeWidth={2} aria-hidden="true" /> {t.pageLink(p.site)}
-          </button>
-          {p.installed && !busy && (
-            <>
-              <button className="botao-texto" onClick={() => void act('provider:openFolder', p.id)}>
-                <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> {t.folder}
-              </button>
-              <RemoveButton id={p.id} />
-            </>
-          )}
-        </div>
-      </header>
-
-      {(p.error || p.releasesError) && (
-        <p className="ficha__erro" role="alert">
-          {p.error ?? p.releasesError}
-        </p>
-      )}
-      {p.description && <Description text={p.description} />}
-      <PortwatchLine p={p} gpu={pcGpu} url={portwatchUrl} />
-      <ActivityLine p={p} gpu={pcGpu} />
-      <OptiScalerLine p={p} />
-      <NewerSaveOffer p={p} saves={saves} />
-
-      <Secoes p={p} showPrerelease={showPrerelease} aba={aba} setAba={setAba} saves={saves} />
-
-      <footer className="ficha__rodape">
-        <div className="ficha__versao">
-          <VersionAction p={p} showPrerelease={showPrerelease} />
-          {/* só quando diz algo novo: instalada e escolhida iguais já aparecem na linha do tempo */}
-          {v && !p.task && (!p.installed || (v.tag !== p.installed.tag && !p.updateAvailable)) && (
-            <span className="nota ficha__escolhida">
-              {p.installed ? t.chosen : t.willInstall}: {v.tag}
-              {v.size ? ` · ${formatBytes(v.size)}` : ''}
-            </span>
-          )}
-        </div>
-        <MainAction p={p} showPrerelease={showPrerelease} />
-      </footer>
+        )}
+        {(p.error || p.releasesError) && (
+          <p className="aviso ficha__erro" role="alert">
+            {p.error ?? p.releasesError}
+          </p>
+        )}
+        <NewerSaveOffer p={p} saves={saves} />
+        <Sections p={p} state={state} tab={tab} setTab={setTab} saves={saves} />
+      </div>
     </article>
   )
 }
 
 export function ProvidersPanel({ state }: { state: LauncherState }): React.JSX.Element {
-  const { list, selected, showPrerelease } = state.providers
+  const { list, selected } = state.providers
   const current = list.find((p) => p.id === selected) ?? list[0]
   useAutoCheck()
-  // a aba vale para todos: quem está comparando saves continua em Saves ao trocar de port
-  const [aba, setAba] = useState<Aba>('versoes')
+  // the tab is shared by every port: comparing saves, you stay in Saves when changing ports
+  const [tab, setTab] = useState<Tab>('overview')
   const t = useT().providers
   return (
     <section className="comando catalogo" aria-label={t.title}>
       <Indice state={state} current={current} />
-      <Ficha
-        key={current.id}
-        p={current}
-        showPrerelease={showPrerelease}
-        aba={aba}
-        setAba={setAba}
-        pcGpu={state.providers.pcGpu}
-        portwatchUrl={state.providers.portwatchUrl}
-      />
+      <PortPage key={current.id} p={current} state={state.providers} tab={tab} setTab={setTab} />
     </section>
   )
 }

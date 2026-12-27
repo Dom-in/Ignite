@@ -5,7 +5,7 @@ import { initialWindowSize } from './window-size'
 import { t } from '../shared/i18n'
 
 /** Cor de fundo da janela = --bg do tema, para não piscar branco antes do primeiro quadro. */
-const WINDOW_BG = '#1f0034' // = --fundo (tokens.css): sem flash de outra cor ao abrir
+const WINDOW_BG = '#000000' // = --fundo (tokens.css): sem flash de outra cor ao abrir
 
 export function createMainWindow(): BrowserWindow {
   const devUrl = process.env['ELECTRON_RENDERER_URL']
@@ -31,7 +31,7 @@ export function createMainWindow(): BrowserWindow {
       nodeIntegration: false,
       webSecurity: true,
       spellcheck: false,
-      // o vídeo pausa sozinho quando minimiza; throttling ajuda a CPU em segundo plano
+      // throttling ajuda a CPU em segundo plano
       backgroundThrottling: true
     }
   })

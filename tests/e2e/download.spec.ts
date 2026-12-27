@@ -37,17 +37,17 @@ function aria2Running(): boolean {
 test('baixa, pausa, fecha, reabre, retoma e conclui', async () => {
   // 1. começa
   let { app, page } = await launch()
-  await page.getByRole('button', { name: /Instalar/ }).click()
+  await page.getByRole('button', { name: 'Baixar o jogo' }).click()
   await expect.poll(() => phase(page), { timeout: 120_000 }).toBe('downloading')
   // espera bytes de verdade (o enxame pode levar ~1 min para aparecer)
-  await expect(page.locator('.subtitulo')).toHaveText(/^[1-9][\d,]* (KB|MB) de .* baixados\.$/, { timeout: 4 * 60_000 })
+  await expect(page.locator('.download-amount')).toHaveText(/^[1-9][\d,]* (KB|MB) de /, { timeout: 4 * 60_000 })
   await page.waitForTimeout(1500)
   await page.screenshot({ path: 'test-results/downloading.png' })
 
   // 2. pausa
   await page.getByRole('button', { name: /Pausar/ }).click()
-  await expect(page.getByRole('button', { name: /Retomar/ })).toBeVisible()
-  const pausedText = await page.locator('.subtitulo').textContent()
+  await expect(page.getByRole('button', { name: 'Continuar' })).toBeVisible()
+  const pausedText = await page.locator('.download-amount').textContent()
   await page.screenshot({ path: 'test-results/paused.png' })
   console.log('pausado:', pausedText)
 
@@ -58,22 +58,22 @@ test('baixa, pausa, fecha, reabre, retoma e conclui', async () => {
 
   // 4. reabre: continua pausado e lembra o que já baixou
   ;({ app, page } = await launch())
-  await expect(page.getByRole('button', { name: /Retomar/ })).toBeVisible({ timeout: 30_000 })
-  await expect(page.locator('.subtitulo')).toHaveText(/^Pausado em [1-9]/)
-  console.log('reaberto:', await page.locator('.subtitulo').textContent())
+  await expect(page.getByRole('button', { name: 'Continuar' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('.download-amount')).toHaveText(/^[1-9]/)
+  console.log('reaberto:', await page.locator('.download-amount').textContent())
 
   // 5. retoma e fecha COM o download andando: ao reabrir não pode baixar sozinho
-  await page.getByRole('button', { name: /Retomar/ }).click()
+  await page.getByRole('button', { name: 'Continuar' }).click()
   await expect.poll(() => phase(page), { timeout: 30_000 }).toMatch(/downloading|resolving/)
   await app.close()
   await expect.poll(aria2Running, { timeout: 10_000 }).toBe(false)
   ;({ app, page } = await launch())
-  await expect(page.getByRole('button', { name: /Retomar/ })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('button', { name: 'Continuar' })).toBeVisible({ timeout: 30_000 })
   await page.waitForTimeout(3000)
   expect(await phase(page)).toBe('paused')
 
   // 6. retoma até o fim
-  await page.getByRole('button', { name: /Retomar/ }).click()
+  await page.getByRole('button', { name: 'Continuar' }).click()
   await expect.poll(() => phase(page), { timeout: 6 * 60_000, intervals: [2000] }).toBe('ready')
   await page.screenshot({ path: 'test-results/ready.png' })
 

@@ -1,7 +1,6 @@
 /**
- * A GTA Art Deco não tem algarismos tabulares (o "1" tem metade da largura do "0"),
- * então um número que muda a cada segundo tremeria. Cada dígito ganha uma célula
- * de largura fixa (.dig, do tamanho do dígito mais largo); o resto do texto fica normal.
+ * A number that changes every second must not shake: each digit gets its own cell (.dig) with tabular
+ * figures, so the text around it stays still whatever font is in use.
  */
 export function Tabular({ text }: { text: string }): React.JSX.Element {
   const parts: React.ReactNode[] = []

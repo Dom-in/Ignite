@@ -354,6 +354,8 @@ export interface ReleaseNote {
 export interface ProvidersState {
   list: ProviderInfo[]
   selected: string | null
+  /** port picked while the game downloads: installed by itself once the game is ready; null = none */
+  queued: string | null
   showPrerelease: boolean
   /** pasta onde os ports são instalados */
   portsDir: string
@@ -438,6 +440,7 @@ export type GameState = Omit<LauncherState, 'providers' | 'locale' | 'localePref
 export interface DiskInfo {
   dir: string
   freeBytes: number
+  totalBytes: number
 }
 
 /** Canais invoke: renderer → main. */
@@ -449,6 +452,8 @@ export interface InvokeMap {
   'download:cancel': { args: []; ret: void }
   'download:chooseDir': { args: []; ret: string | null }
   'download:setSpeedLimit': { args: [kib: number]; ret: void }
+  /** space on the disk of the game folder; null = could not be measured */
+  'download:disk': { args: []; ret: DiskInfo | null }
   /** option = qual forma de jogar do provider (índice em playOptions) */
   'game:play': { args: [option?: number]; ret: void }
   /** "Já tenho o jogo": escolhe a pasta com o executável e pula o download */
@@ -470,6 +475,8 @@ export interface InvokeMap {
   /** Jogar fecha o Ignite (true) ou só minimiza (false) */
   'settings:setCloseOnPlay': { args: [on: boolean]; ret: void }
   'provider:select': { args: [id: string]; ret: void }
+  /** picks the port to install once the game is ready (null = none); asks for the ports folder the first time */
+  'provider:queue': { args: [id: string | null]; ret: void }
   /** instala a versão `tag` (null = mais nova visível); também serve para atualizar */
   'provider:install': { args: [id: string, tag: string | null]; ret: void }
   'provider:cancel': { args: [id: string]; ret: void }
@@ -540,6 +547,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'download:cancel',
   'download:chooseDir',
   'download:setSpeedLimit',
+  'download:disk',
   'game:play',
   'game:locate',
   'game:forget',
@@ -554,6 +562,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'settings:setLocale',
   'settings:setCloseOnPlay',
   'provider:select',
+  'provider:queue',
   'provider:install',
   'provider:cancel',
   'provider:uninstall',

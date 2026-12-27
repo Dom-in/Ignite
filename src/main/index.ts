@@ -11,6 +11,7 @@ import { applyContentSecurityPolicy, ensureSingleInstance } from './security'
 import { createMainWindow } from './window'
 import { useLauncherDataDir } from './data-dir'
 import { initLocale, localeState, setLocalePref } from './locale'
+import { diskSpace } from './disk'
 import { getPrefs, initPrefs, setPrefs } from './prefs'
 import { isLocalePref, t } from '../shared/i18n'
 import { SelfUpdater } from './self-update/updater'
@@ -109,6 +110,7 @@ async function boot(): Promise<void> {
     onState: (state) => {
       send('state:changed', fullState(state))
       reflectInOS(state)
+      if (state.phase === 'ready') void providers.installQueued()
     },
     onProgress: (progress) => {
       send('download:progress', progress)
@@ -191,6 +193,10 @@ async function boot(): Promise<void> {
     if (typeof kib !== 'number' || !Number.isFinite(kib) || kib < 0) throw new Error(t().portsConfig.main.invalidLimit)
     return manager.setSpeedLimit(kib)
   })
+  handle('download:disk', async () => {
+    const space = await diskSpace(manager.installDir)
+    return space && { dir: manager.installDir, ...space }
+  })
   handle('game:play', async (option) => {
     if (option !== undefined && (!Number.isInteger(option) || option < 0 || option > 20)) throw new Error(t().portsConfig.main.invalidOption)
     // com providers configurados, joga pelo script do provider escolhido; sem eles, abre o exe do jogo
@@ -207,6 +213,11 @@ async function boot(): Promise<void> {
     else win?.minimize()
   })
   handle('provider:select', (id) => providers.select(str(id, 'provider')))
+  handle('provider:queue', async (id) => {
+    // asked now: when the game finishes there may be nobody at the PC to answer
+    if (id !== null && providers.needsPortsDir && !(await askPortsDir())) return
+    providers.queue(id === null ? null : str(id, 'provider'))
+  })
   handle('provider:install', async (id, tag) => {
     if (tag !== null && typeof tag !== 'string') throw new Error(t().portsConfig.main.invalidVersion)
     if (providers.needsPortsDir && !(await askPortsDir())) return
@@ -383,6 +394,7 @@ async function boot(): Promise<void> {
   await manager.init()
   providers.setGpu(await detectGpu(() => app.getGPUInfo('basic') as Promise<{ gpuDevice?: { vendorId?: number }[] }>))
   await providers.init()
+  void providers.installQueued()
   if (process.env.LAUNCHER_NO_PORTWATCH !== '1') portwatch.start()
 
   let quitting = false

@@ -7,12 +7,18 @@ import { dirname, resolve } from 'node:path'
  * null = não deu para medir (rede, permissão); quem chama segue sem bloquear.
  */
 export async function freeSpace(dir: string): Promise<number | null> {
+  return (await diskSpace(dir))?.freeBytes ?? null
+}
+
+/** Free and total bytes of the disk of a folder, under the same rules as `freeSpace`. */
+export async function diskSpace(dir: string): Promise<{ freeBytes: number; totalBytes: number } | null> {
   let d = resolve(dir)
   for (;;) {
     if (existsSync(d)) {
       try {
         const st = await statfs(d)
-        return Number(st.bavail) * Number(st.bsize)
+        const block = Number(st.bsize)
+        return { freeBytes: Number(st.bavail) * block, totalBytes: Number(st.blocks) * block }
       } catch {
         return null
       }

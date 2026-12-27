@@ -36,7 +36,8 @@ test('sem magnet configurado mostra o estado "não configurado" e o motivo; corr
 
   await expect(page.locator('.cta')).toHaveText(/Indisponível/)
   await expect(page.locator('.cta')).toBeDisabled()
-  await expect(page.locator('.titulo-jogo')).toContainText('Ignite')
+  await expect(page.locator('.barra-titulo__nome')).toHaveText('Ignite')
+  await expect(page.locator('.titulo-jogo')).toHaveText('Baixe o jogo para começar')
   const motivo = page.locator('.aviso')
   // o arquivo não existe: diz onde procurou
   await expect(motivo).toHaveText(`Não há install.json em ${file}.`)
@@ -79,7 +80,7 @@ for (const [w, h] of [
       const out: string[] = []
       const doc = document.documentElement
       if (doc.scrollWidth > doc.clientWidth) out.push(`rolagem horizontal ${doc.scrollWidth}>${doc.clientWidth}`)
-      for (const el of document.querySelectorAll<HTMLElement>('.numero-grande, .instrumento__valor, .cta, .titulo-jogo')) {
+      for (const el of document.querySelectorAll<HTMLElement>('.cta, .titulo-jogo')) {
         if (el.scrollWidth > el.clientWidth + 1) out.push(`estouro em .${el.className.split(' ')[0]}`)
       }
       for (const el of document.querySelectorAll<HTMLElement>('button:not([inert] *)')) {
@@ -90,9 +91,9 @@ for (const [w, h] of [
         const fs = parseFloat(getComputedStyle(el).fontSize)
         if (el.textContent?.trim() && fs < 12) out.push(`texto ${fs}px`)
       }
-      // o CTA troca de texto em cada fase: todos precisam caber na coluna, não só o "Instalar" desta tela
+      // o CTA troca de texto em cada fase: todos precisam caber na coluna, não só o "Baixar o jogo" desta tela
       const cta = document.querySelector<HTMLElement>('.cta')!
-      const labels = ['Indisponível', 'Instalar', 'Pausar', 'Retomar', 'Preparando', 'Jogar', 'Tentar de novo', 'Baixando 100%', 'Extraindo', 'Configurando', 'Removendo']
+      const labels = ['Indisponível', 'Baixar o jogo', 'Pausar', 'Continuar', 'Jogar', 'Tentar de novo']
       for (const label of labels) {
         const probe = cta.cloneNode(true) as HTMLElement
         probe.style.position = 'absolute'
@@ -112,7 +113,7 @@ for (const [w, h] of [
   })
 }
 
-test('Instalar sugere GameVI, aceita outro nome; cancelar não baixa', async () => {
+test('Baixar o jogo sugere GameVI, aceita outro nome; cancelar não baixa', async () => {
   const { app, page } = await launch({ LAUNCHER_TEST_MAGNET: '1' })
   const parent = mkdtempSync(join(tmpdir(), 'launcher-pick-'))
 
@@ -124,7 +125,7 @@ test('Instalar sugere GameVI, aceita outro nome; cancelar não baixa', async () 
       return { canceled: true, filePath: '' }
     }) as unknown as typeof dialog.showSaveDialog
   })
-  await page.getByRole('button', { name: /Instalar/ }).click()
+  await page.getByRole('button', { name: 'Baixar o jogo' }).click()
   await page.waitForTimeout(500)
   expect(await page.locator('.palco').getAttribute('data-fase')).toBe('idle')
   const suggested = await app.evaluate(() => (globalThis as unknown as { suggested?: string }).suggested)
@@ -134,9 +135,17 @@ test('Instalar sugere GameVI, aceita outro nome; cancelar não baixa', async () 
   await app.evaluate(({ dialog }, path) => {
     dialog.showSaveDialog = (async () => ({ canceled: false, filePath: path })) as unknown as typeof dialog.showSaveDialog
   }, join(parent, 'Meu Jogo'))
-  await page.getByRole('button', { name: /Instalar/ }).click()
+  await page.getByRole('button', { name: 'Baixar o jogo' }).click()
   await expect.poll(() => page.locator('.palco').getAttribute('data-fase')).toMatch(/resolving|downloading/)
   await expect(page.locator('.gaveta .caminho')).toHaveText(join(parent, 'Meu Jogo'))
+
+  // speed limit on the download screen: starts without one and is the same value as in the settings
+  const limit = page.locator('#limite-download')
+  await expect(limit).toHaveValue('0')
+  await limit.selectOption('10240')
+  await expect(page.locator('#limite')).toHaveValue('10240')
+  await limit.selectOption('0')
+  await expect(page.locator('#limite')).toHaveValue('0')
 
   // limpa: cancela (dois cliques) e volta ao início
   await page.getByRole('button', { name: /Cancelar download/ }).click()
@@ -145,13 +154,11 @@ test('Instalar sugere GameVI, aceita outro nome; cancelar não baixa', async () 
   await app.close()
 })
 
-test('fonte da marca carregada e números não tremem (célula fixa cabe o dígito mais largo)', async () => {
+test('números não tremem (célula fixa cabe o dígito mais largo)', async () => {
   const { app, page } = await launch()
   const r = await page.evaluate(async () => {
-    await document.fonts.ready
-    const el = document.querySelector('.numero-grande') as HTMLElement
     const probe = document.createElement('span')
-    probe.className = el.className
+    probe.className = 'numero-grande num'
     probe.style.position = 'absolute'
     probe.style.visibility = 'hidden'
     document.body.append(probe)
@@ -164,9 +171,8 @@ test('fonte da marca carregada e números não tremem (célula fixa cabe o dígi
       cells.push((probe.firstElementChild as HTMLElement).getBoundingClientRect().width)
     }
     probe.remove()
-    return { loaded: document.fonts.check('500 16px "GTA Art Deco"'), natural, cells }
+    return { natural, cells }
   })
-  expect(r.loaded).toBe(true)
   expect(Math.max(...r.cells) - Math.min(...r.cells)).toBeLessThan(0.01) // todas as células iguais
   expect(Math.min(...r.cells)).toBeGreaterThanOrEqual(Math.max(...r.natural) - 0.5) // nenhum dígito vaza
   await app.close()
@@ -187,8 +193,12 @@ test('Já tenho o jogo: pasta errada avisa; pasta certa pula o download e fica p
 
   await pick(empty)
   await page.getByRole('button', { name: /Já tenho o jogo/ }).click()
-  await expect(page.locator('.aviso')).toContainText('game_scarlett_master.exe')
-  expect(await page.locator('.palco').getAttribute('data-fase')).toBe('unconfigured')
+  // without the executable the launcher only runs the install steps there; with no plan either, it says why it stopped
+  await expect.poll(() => page.locator('.palco').getAttribute('data-fase')).toBe('error')
+  await expect(page.locator('.subtitulo[role="alert"]')).toContainText('Não há install.json')
+  await page.getByRole('button', { name: 'Cancelar download' }).click()
+  await page.getByRole('button', { name: /Clique de novo/ }).click()
+  await expect.poll(() => page.locator('.palco').getAttribute('data-fase')).toBe('unconfigured')
 
   await pick(root)
   await page.getByRole('button', { name: /Já tenho o jogo/ }).click()
@@ -207,17 +217,10 @@ test('Já tenho o jogo: pasta errada avisa; pasta certa pula o download e fica p
 
 test('com magnet de teste fica pronto para baixar e abre a gaveta', async () => {
   const { app, page } = await launch({ LAUNCHER_TEST_MAGNET: '1' })
-  await expect(page.locator('.cta')).toHaveText(/Instalar/)
+  await expect(page.locator('.cta')).toHaveText(/Baixar o jogo/)
   // magnet sem xl: mostra a estimativa do game.config, marcada como aproximada
-  await expect(page.locator('.instrumento', { hasText: 'Jogo' })).toContainText('~208 GB')
+  await expect(page.locator('.disk-legend')).toContainText('O jogo: ~208 GB')
   await expect(page.locator('.subtitulo')).toContainText('cerca de 208 GB só do jogo')
-  // limite de download na própria barra: começa sem limite e é o mesmo valor dos Ajustes
-  const limite = page.locator('#limite-download')
-  await expect(limite).toHaveValue('0')
-  await limite.selectOption('10240')
-  await expect(page.locator('#limite')).toHaveValue('10240')
-  await limite.selectOption('0')
-  await expect(page.locator('#limite')).toHaveValue('0')
   await page.screenshot({ path: 'test-results/idle.png' })
   await page.getByRole('button', { name: 'Configurações' }).click()
   await expect(page.locator('.gaveta')).toHaveAttribute('data-aberta', 'true')

@@ -83,6 +83,8 @@ interface Persisted {
   portsDir: string | null
   showPrerelease: boolean
   selected: string | null
+  /** port to install once the game is ready */
+  queued?: string | null
   installed: Record<string, InstalledInfo>
   /** aplica o perfil de gráficos global em todo port antes de jogar */
   graphicsAuto: boolean
@@ -458,6 +460,7 @@ export class ProviderManager {
     return {
       list: byRanking(list),
       selected: this.selectedId,
+      queued: this.persisted.queued ?? null,
       showPrerelease: show,
       portsDir: this.portsDir,
       portsDirChosen: !this.needsPortsDir,
@@ -549,6 +552,30 @@ export class ProviderManager {
       const fetchedAt = this.cache[this.active(c).key]?.fetchedAt ?? 0
       if (Date.now() - fetchedAt > STALE_ON_SELECT_MS) void this.refresh([c])
     }, 400)
+  }
+
+  /** Picks the port to install once the game is ready; null drops the pick. */
+  queue(id: string | null): void {
+    if (id !== null) this.config(id)
+    this.save({ queued: id })
+    this.emit(true)
+  }
+
+  /** Game ready: installs the picked port, once. Does nothing while the game or the port list isn't there yet. */
+  async installQueued(): Promise<void> {
+    const id = this.persisted.queued
+    if (!id || !this.hooks.gameReady() || this.configs.length === 0) return
+    this.save({ queued: null })
+    if (!this.configs.some((c) => c.id === id)) return
+    this.select(id)
+    if (this.installedOf(id)) return
+    try {
+      await this.install(id, null)
+    } catch (err) {
+      // nobody clicked, so there is no answer to show: the reason goes to the port's page
+      if (!this.errors.has(id)) this.errors.set(id, (err as Error).message)
+      this.emit(true)
+    }
   }
 
   /** Changelog das versões que dá para instalar (mais nova primeiro). */

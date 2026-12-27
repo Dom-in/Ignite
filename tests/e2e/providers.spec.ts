@@ -227,7 +227,10 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
   expect(pedidosGithub).not.toContain('teste/nao-existe')
   expect(pedidosGithub).not.toContain('teste/p2')
 
-  // versões: linha do tempo, sem pre-release por padrão; a caixa mostra a beta
+  // the overview comes first; versions have their own tab
+  await expect(page.getByRole('tab', { name: 'Visão geral' })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('tab', { name: /Versões/ }).click()
+  // versões: lista, sem pre-release por padrão; a caixa mostra a beta
   const versoes = page.getByRole('radiogroup', { name: 'Versão de Port Um' }).getByRole('radio')
   await expect(versoes).toHaveCount(1)
   await expect(versoes.first()).toBeChecked()
@@ -265,6 +268,7 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
 
   // jogar roda o script do provider escolhido
   await expect(page.locator('.cta')).toHaveText(/Jogar/)
+  await expect(page.locator('.open-with')).toHaveCount(0) // one way, without a name
   await page.locator('.cta').click()
   await expect.poll(() => (existsSync(join(game, 'jogou.txt')) ? readFileSync(join(game, 'jogou.txt'), 'utf8').trim() : '')).toBe('p1 v1.0.0')
   // antes de jogar, o .ini do port aponta para a pasta do jogo
@@ -289,18 +293,20 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
   // changelog da versão nova: parte em português primeiro, markdown formatado (sem ** à mostra)
   const nova = page.locator('.versao', { hasText: 'v1.1.0' })
   await expect(nova).toHaveAttribute('data-nova', 'true')
-  await expect(page.locator('.versoes__topo')).toContainText('1 nova desde a v1.0.0')
-  await expect(nova.locator('.md strong').first()).toHaveText('Primeira abertura mais rápida')
-  await expect(nova.locator('.md code')).toHaveText('0x887A0005')
-  await expect(nova.locator('.md a')).toHaveAttribute('href', 'https://github.com/teste/p1/issues/1')
-  await expect(nova.locator('.md')).not.toContainText('**')
-  await nova.getByRole('button', { name: 'Original' }).click()
-  await expect(nova.locator('.md')).toContainText('Faster')
-  await nova.getByRole('button', { name: 'Em português' }).click()
+  await expect(page.locator('.versions__newer')).toContainText('1 nova desde a v1.0.0')
+  await expect(nova.getByRole('radio')).toBeChecked()
+  const notes = page.locator('.version-notes')
+  await expect(notes.locator('.md strong').first()).toHaveText('Primeira abertura mais rápida')
+  await expect(notes.locator('.md code')).toHaveText('0x887A0005')
+  await expect(notes.locator('.md a')).toHaveAttribute('href', 'https://github.com/teste/p1/issues/1')
+  await expect(notes.locator('.md')).not.toContainText('**')
+  await notes.getByRole('button', { name: 'Original' }).click()
+  await expect(notes.locator('.md')).toContainText('Faster')
+  await notes.getByRole('button', { name: 'Em português' }).click()
   const slot1 = join(ports, 'p1', 'data', 'saves', 'slot1.sav')
   mkdirSync(join(slot1, '..'), { recursive: true })
   writeFileSync(slot1, 'progresso na 1.0.0')
-  await page.getByRole('button', { name: 'Atualizar para v1.1.0' }).click()
+  await page.locator('.page-action').getByRole('button', { name: 'Atualizar para v1.1.0' }).click()
   await expect(row('Port Um')).toContainText('v1.1.0 instalada', { timeout: 20_000 })
   expect(readFileSync(join(ports, 'p1', 'versao.txt'), 'utf8')).toBe('1.1.0')
   expect(readFileSync(join(ports, 'p1', 'meu-save.txt'), 'utf8')).toBe('progresso')
@@ -309,7 +315,7 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
 
   // voltar versão: pacote completo da antiga; sai o que só a nova trouxe; o que é do jogador e os saves ficam
   writeFileSync(slot1, 'progresso na 1.1.0')
-  await page.locator('.versao', { hasText: 'v1.0.0' }).locator('.versao__topo').click()
+  await page.locator('.versao', { hasText: 'v1.0.0' }).click()
   await page.getByRole('button', { name: 'Voltar para v1.0.0' }).click()
   await expect(row('Port Um')).toContainText('v1.0.0 · nova: v1.1.0', { timeout: 20_000 })
   expect(readFileSync(join(ports, 'p1', 'versao.txt'), 'utf8')).toBe('1.0.0')
@@ -363,8 +369,11 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
   await page.locator('.cta').click()
   await expect(row('Port Dois')).toContainText('v2.0.0 instalada', { timeout: 30_000 })
   expect(readFileSync(join(ports, 'p2', 'setup-ok.txt'), 'utf8').trim()).toBe('v2.0.0')
-  await expect(page.locator('.cta')).toHaveText([/Series X/, /Series S/])
-  await page.getByRole('button', { name: 'Series S' }).click()
+  // two ways to open it: one Play button, and the choice next to the tabs
+  await expect(page.locator('.cta')).toHaveText(/Jogar/)
+  await page.locator('.open-with__option', { hasText: 'Series S' }).click()
+  await expect(page.getByRole('radio', { name: 'Series S' })).toBeChecked()
+  await page.locator('.cta').click()
   await expect.poll(() => readFileSync(join(game, 'jogou.txt'), 'utf8').trim()).toBe('p2 v2.0.0')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].restore())
 
@@ -382,11 +391,10 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
       const o = document.querySelector<HTMLElement>('.save-novo')!
       const meta = r('.save-novo__meta')
       const acoes = r('.save-novo__acoes')
-      return { overflow: o.scrollWidth > o.clientWidth + 1 || meta.right > acoes.left, timeline: Math.round(r('.linha-versoes').height), panel: r('.comando').bottom <= r('.cena').bottom + 1 }
+      return { overflow: o.scrollWidth > o.clientWidth + 1 || meta.right > acoes.left, panel: r('.comando').bottom <= r('.cena').bottom + 1 }
     })
     expect(fit.overflow).toBe(false)
     expect(fit.panel).toBe(true)
-    expect(fit.timeline).toBeGreaterThanOrEqual(120)
   }
 
   // levar os saves de um port para outro
@@ -464,6 +472,7 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
 
   // remover pede dois cliques e apaga só a pasta do provider
   await row('Port Um').click()
+  await page.getByRole('tab', { name: 'Visão geral' }).click()
   await page.getByRole('button', { name: 'Remover' }).click()
   await page.getByRole('button', { name: /Clique de novo/ }).click()
   await expect(row('Port Um')).toContainText('Não instalado')
@@ -495,14 +504,13 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
     // índice e ficha: começam e terminam na mesma linha
     const r = (s: string): DOMRect => document.querySelector(s)!.getBoundingClientRect()
     if (Math.abs(r('.indice__topo').top - r('.ficha__topo').top) > 1) out.push('topos desalinhados')
-    if (Math.abs(r('.indice__rodape').bottom - r('.ficha__rodape').bottom) > 1) out.push('rodapés desalinhados')
-    for (const el of document.querySelectorAll<HTMLElement>('.filtros, .filtro, .ficha__rodape .cta')) {
+    for (const el of document.querySelectorAll<HTMLElement>('.filtros, .filtro, .page-action button, .open-with__option, .ficha')) {
       if (el.scrollWidth > el.clientWidth + 1) out.push(`estouro em ${el.className} "${el.textContent?.trim()}"`)
     }
     const ctas = [...document.querySelectorAll<HTMLElement>('.cta')]
-    if (ctas.length !== 2) out.push(`esperava 2 formas de jogar, há ${ctas.length}`)
-    // a linha do tempo precisa de espaço para ler: ao menos ~2 versões à vista
-    if (r('.linha-versoes').height < 120) out.push(`linha do tempo baixa demais (${Math.round(r('.linha-versoes').height)}px)`)
+    if (ctas.length !== 1) out.push(`esperava 1 botão de jogar, há ${ctas.length}`)
+    const ways = document.querySelectorAll('.open-with__option').length
+    if (ways !== 2) out.push(`esperava 2 formas de jogar, há ${ways}`)
     return out
   })
   await page.screenshot({ path: 'test-results/providers-1024x600.png' })
@@ -554,7 +562,7 @@ test('catálogo com 55 ports: busca, filtros, consulta sob demanda e changelog',
   }, game)
   await page.getByRole('button', { name: /Já tenho o jogo/ }).click()
   await expect(page.locator('.provider')).toHaveCount(55)
-  await expect(page.locator('.indice__topo')).toContainText('Ports 55')
+  await expect(page.locator('.filtro').first()).toContainText('55')
 
   // a description that does not fit: "Ver mais" shows the whole text and the page still fits the window
   const about = page.locator('.ficha__descricao')
@@ -565,14 +573,15 @@ test('catálogo com 55 ports: busca, filtros, consulta sob demanda e changelog',
   expect(await hidden()).toBe(false)
   const fit = await page.evaluate(() => {
     const h = (s: string): DOMRect => document.querySelector(s)!.getBoundingClientRect()
-    return { page: document.documentElement.scrollHeight <= document.documentElement.clientHeight, footer: h('.ficha__rodape').bottom <= h('.cena').bottom + 1, timeline: h('.linha-versoes').height >= 60, target: h('.port-about__toggle').height >= 40 }
+    return { page: document.documentElement.scrollHeight <= document.documentElement.clientHeight, panel: h('.ficha').bottom <= h('.cena').bottom + 1, target: h('.port-about__toggle').height >= 40 }
   })
   await page.screenshot({ path: 'test-results/description-open.png' })
-  expect(fit).toEqual({ page: true, footer: true, timeline: true, target: true })
+  expect(fit).toEqual({ page: true, panel: true, target: true })
   await page.getByRole('button', { name: 'Ver menos' }).click()
   expect(await hidden()).toBe(true)
 
   // nada instalado: abrir o catálogo consulta só o escolhido, não os 55 (limite de 60/h do GitHub)
+  await page.getByRole('tab', { name: /Versões/ }).click()
   await expect(page.locator('.versao')).toHaveCount(2)
   await page.waitForTimeout(800)
   expect(pedidosGithub.slice(antes)).toEqual(['muitos/p01'])
@@ -600,7 +609,7 @@ test('catálogo com 55 ports: busca, filtros, consulta sob demanda e changelog',
 
   // escolhido → consulta na hora e mostra o changelog formatado (título, lista, código, citação, link)
   await expect(page.locator('.ficha__nome')).toHaveText('Port 37')
-  const nota = page.locator('.versao', { hasText: 'v3.0.0' }).locator('.md')
+  const nota = page.locator('.version-notes .md')
   await expect(nota.locator('h3')).toHaveText('O que mudou no port p37')
   await expect(nota.locator('li strong')).toHaveText('Correção')
   await expect(nota.locator('code')).toHaveText('stream_budget')
@@ -632,7 +641,7 @@ test('port de um servidor Gitea/Forgejo: versões, changelog e soma SHA-256 conf
     providersFile,
     JSON.stringify({
       providers: [
-        { id: 'p5', name: 'Port Gitea', repo: `${base}/gitea/p5/releases`, play: '{port}\\jogar.bat' },
+        { id: 'p5', name: 'Port Gitea', repo: `${base}/gitea/p5/releases`, play: [{ label: 'Launcher do Gitea', run: '{port}\\jogar.bat' }] },
         { id: 'p6', name: 'Port Adulterado', repo: `${base}/gitea/p6`, play: '{port}\\jogar.bat' },
         // principal no "GitHub" (fora do ar), reserva no Gitea
         {
@@ -664,15 +673,18 @@ test('port de um servidor Gitea/Forgejo: versões, changelog e soma SHA-256 conf
   const row = (name: string) => page.locator('.provider', { hasText: name })
 
   // versões e changelog vêm da API do Gitea; o botão da ficha leva à página do servidor, não ao GitHub
+  await expect(page.locator('.page-links')).toContainText('Página')
+  await page.getByRole('tab', { name: /Versões/ }).click()
   await expect(page.locator('.versao__tag')).toHaveText(['v5.0.0'])
-  await expect(page.locator('.versao .md')).toContainText('Veio do Gitea')
+  await expect(page.locator('.version-notes .md')).toContainText('Veio do Gitea')
   await expect(page.locator('.ficha__status')).toContainText(`127.0.0.1:${new URL(base).port}/gitea/p5`)
-  await expect(page.locator('.ficha__ferramentas')).toContainText('Página')
 
   // instala e confere a soma publicada
   await page.locator('.cta').click()
   await expect(row('Port Gitea')).toContainText('v5.0.0 instalada', { timeout: 20_000 })
   expect(existsSync(join(ports, 'p5', 'jogar.bat'))).toBe(true)
+  // only one way to open it, but it has a name: it shows
+  await expect(page.locator('.open-with__option')).toHaveText(['Launcher do Gitea'])
 
   // soma que não bate: recusa antes de extrair e explica
   await row('Port Adulterado').click()
@@ -690,17 +702,17 @@ test('port de um servidor Gitea/Forgejo: versões, changelog e soma SHA-256 conf
   await expect(row('Port Com Reserva')).toContainText('v5.0.0 instalada', { timeout: 20_000 })
   await page.screenshot({ path: 'test-results/providers-reserva.png' })
 
-  // três botões de jogar cabem na ficha, na janela mínima e na grande
+  // as três formas de jogar cabem na ficha, na janela mínima e na grande
   for (const [w, h] of [
     [1024, 600],
     [1600, 900]
   ] as const) {
     await app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0].setContentSize(width, height), [w, h])
     await page.waitForTimeout(300)
-    await expect(page.locator('.cta-grupo .cta')).toHaveCount(3)
+    await expect(page.locator('.open-with__option')).toHaveCount(3)
     const fora = await page.evaluate(() => {
       const ficha = document.querySelector('.ficha')!.getBoundingClientRect()
-      return [...document.querySelectorAll('.cta-grupo .cta')].filter((b) => {
+      return [...document.querySelectorAll('.open-with__option')].filter((b) => {
         const r = b.getBoundingClientRect()
         return r.right > ficha.right + 1 || r.left < ficha.left - 1 || b.scrollWidth > b.clientWidth + 1
       }).length
@@ -714,7 +726,8 @@ test('port de um servidor Gitea/Forgejo: versões, changelog e soma SHA-256 conf
   await page.getByRole('button', { name: /Verificar/ }).click()
   await expect(page.locator('.ficha__reserva')).toHaveCount(0)
   await expect(page.locator('.versao__tag').first()).toHaveText('v6.0.0')
-  await expect(page.locator('.ficha__ferramentas')).toContainText('GitHub')
+  await page.getByRole('tab', { name: 'Visão geral' }).click()
+  await expect(page.locator('.page-links')).toContainText('GitHub')
   await app.close()
 })
 
@@ -787,5 +800,54 @@ test('PortWatch: % na corrida, FPS com a placa do PC e port recomendado; actiVIt
   await expect(act).not.toContainText('Recomendado')
   await expect(page.locator('.provider__selo')).toHaveCount(1)
   if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT })
+  await app.close()
+})
+
+test('port picked during the download installs by itself once the game is ready', async () => {
+  const game = join(root, 'game-queue')
+  mkdirSync(game)
+  writeFileSync(join(game, 'game_scarlett_master.exe'), '')
+  const providersFile = join(root, 'providers-queue.json')
+  writeFileSync(
+    providersFile,
+    JSON.stringify({
+      providers: [
+        { id: 'p1', name: 'Port Um', repo: 'teste/p1', play: '{port}\\jogar.bat' },
+        { id: 'p2', name: 'Port Dois', repo: 'teste/p2', play: '{port}\\jogar.bat' }
+      ]
+    })
+  )
+  const ports = join(root, 'ports-queue')
+  const app = await electron.launch({
+    args: ['.', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'launcher-e2e-'))}`],
+    env: {
+      ...process.env,
+      LAUNCHER_TEST_MAGNET: '1',
+      LAUNCHER_INSTALL_FILE: join(root, 'no-install.json'),
+      LAUNCHER_INSTALL_DIR: join(root, 'download-queue'),
+      LAUNCHER_PROVIDERS_FILE: providersFile,
+      LAUNCHER_GITHUB_API: base,
+      LAUNCHER_PORTS_DIR: ports
+    } as Record<string, string>
+  })
+  const page = await app.firstWindow()
+  await page.waitForSelector('.comando')
+  await page.getByRole('button', { name: 'Baixar o jogo' }).click()
+  const pick = page.locator('.pick', { hasText: 'Port Dois' })
+  await pick.click()
+  await expect(pick).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.passos')).toContainText('Instalar o Port Dois')
+  expect(existsSync(join(ports, 'p2'))).toBe(false)
+
+  await page.getByRole('button', { name: 'Cancelar download' }).click()
+  await page.getByRole('button', { name: /Clique de novo/ }).click()
+  await app.evaluate(({ dialog }, d) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [d] })) as unknown as typeof dialog.showOpenDialog
+  }, game)
+  await page.getByRole('button', { name: /Já tenho o jogo/ }).click()
+  await expect(page.locator('.ficha__nome')).toHaveText('Port Dois')
+  await expect(page.locator('.provider', { hasText: 'Port Dois' })).toContainText('v2.0.0 instalada', { timeout: 20_000 })
+  expect(existsSync(join(ports, 'p2', 'jogar.bat'))).toBe(true)
+  expect(existsSync(join(ports, 'p1'))).toBe(false)
   await app.close()
 })

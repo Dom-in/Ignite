@@ -10,7 +10,7 @@ interface Props {
 const TAU = 0.25
 
 /**
- * A linha do tempo do filme = o progresso. Os ticks chegam a cada 1 s; entre eles
+ * A barra de progresso. Os ticks chegam a cada 1 s; entre eles
  * a barra desliza por rAF escrevendo só a variável --p (transform, sem layout).
  */
 export function ProgressTimeline({ fraction, indeterminate = false, label }: Props): React.JSX.Element {
@@ -54,11 +54,7 @@ export function ProgressTimeline({ fraction, indeterminate = false, label }: Pro
       aria-valuenow={indeterminate ? undefined : Math.round(fraction * 100)}
       style={{ '--p': String(shown.current) } as React.CSSProperties}
     >
-      <div className="linha-tempo__trilho" />
       <div className="linha-tempo__preenchimento" />
-      <div className="linha-tempo__cabeca-pista">
-        <div className="linha-tempo__cabeca" />
-      </div>
       {indeterminate && <div className="linha-tempo__varredura" />}
     </div>
   )

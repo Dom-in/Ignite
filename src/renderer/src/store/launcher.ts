@@ -2,10 +2,28 @@ import { create } from 'zustand'
 import { messages, setLocale, type Messages } from '@shared/i18n'
 import type { InvokeChannel, InvokeMap, LauncherState, ProgressInfo } from '@shared/ipc'
 
+/** Speed samples kept for the chart: about one per second. */
+const SPEED_SAMPLES = 60
+
+const PLAY_OPTIONS_KEY = 'play-options'
+
+function readPlayOptions(): Record<string, number> {
+  try {
+    return JSON.parse(localStorage.getItem(PLAY_OPTIONS_KEY) ?? '{}') as Record<string, number>
+  } catch {
+    return {}
+  }
+}
+
 interface LauncherStore {
   state: LauncherState | null
   /** progresso separado do estado: só quem lê progresso re-renderiza a cada tick */
   progress: ProgressInfo | null
+  /** latest download speeds (bytes/s), oldest first */
+  speeds: number[]
+  /** chosen way to open each port (index in playOptions) */
+  playOption: Record<string, number>
+  setPlayOption(id: string, option: number): void
   drawerOpen: boolean
   actionError: string | null
   /** versão escolhida no seletor de cada provider (só da tela; o main não guarda) */
@@ -19,6 +37,14 @@ interface LauncherStore {
 export const useLauncher = create<LauncherStore>((set) => ({
   state: null,
   progress: null,
+  speeds: [],
+  playOption: readPlayOptions(),
+  setPlayOption: (id, option) =>
+    set((s) => {
+      const playOption = { ...s.playOption, [id]: option }
+      localStorage.setItem(PLAY_OPTIONS_KEY, JSON.stringify(playOption))
+      return { playOption }
+    }),
   drawerOpen: false,
   actionError: null,
   chosenVersion: {},
@@ -42,7 +68,12 @@ export function connectLauncher(): () => void {
     applyLocale(state)
     useLauncher.setState({ state, progress: state.progress ?? useLauncher.getState().progress })
   })
-  const offProgress = window.launcher.on('download:progress', (progress) => useLauncher.setState({ progress }))
+  const offProgress = window.launcher.on('download:progress', (progress) =>
+    useLauncher.setState((s) => ({
+      progress,
+      speeds: s.state?.phase === 'downloading' || s.state?.phase === 'verifying' ? [...s.speeds, progress.speed].slice(-SPEED_SAMPLES) : s.speeds
+    }))
+  )
   void window.launcher.invoke('state:get').then((r) => {
     if (r.ok) {
       applyLocale(r.data)

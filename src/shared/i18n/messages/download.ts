@@ -1,7 +1,7 @@
 /** Textos: área "download". `ptBR` precisa ter as mesmas chaves e parâmetros que `en`. */
 export const en = {
   // game.config
-  videoCredit: 'Background art and logo: official game material',
+  videoCredit: 'Logo: official game material',
 
   // download-manager
   pickFolderNotRoot: 'Pick a folder, not the root of the drive.',
@@ -81,7 +81,7 @@ export const en = {
 }
 
 export const ptBR: typeof en = {
-  videoCredit: 'Arte de fundo e logo: material oficial do jogo',
+  videoCredit: 'Logo: material oficial do jogo',
 
   pickFolderNotRoot: 'Escolha uma pasta, não a raiz do disco.',
   fileExists: (name: string) => `Já existe um arquivo chamado "${name}" aí. Escolha outro nome.`,

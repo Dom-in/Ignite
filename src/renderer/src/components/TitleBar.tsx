@@ -1,6 +1,6 @@
 import { Minus, Settings2, Square, X } from 'lucide-react'
 import { useLauncher, useT } from '../store/launcher'
-import logoContorno from '../assets/img/logo-vi-contorno.png'
+import { Mark } from './Mark'
 
 export function TitleBar(): React.JSX.Element {
   const act = useLauncher((s) => s.act)
@@ -10,7 +10,7 @@ export function TitleBar(): React.JSX.Element {
   return (
     <header className="barra-titulo">
       <div className="barra-titulo__arrasto" onDoubleClick={() => void act('window:maximize')}>
-        <img className="barra-titulo__logo" src={logoContorno} alt="" width={27} height={18} />
+        <Mark height={14} />
         {name && <span className="barra-titulo__nome">{name}</span>}
       </div>
       <div className="barra-titulo__botoes">

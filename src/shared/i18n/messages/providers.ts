@@ -1,6 +1,22 @@
 /** Textos: área "providers". `ptBR` precisa ter as mesmas chaves e parâmetros que `en`. */
 export const en = {
   title: 'Ports',
+  overview: 'Overview',
+  whatsNew: (tag: string) => `What's new in ${tag}`,
+  seeVersions: 'See versions',
+  seeSaves: 'See saves',
+  adjust: 'Adjust',
+  graphicsRow: 'Resolution, upscaler, HDR and more',
+  openWith: 'Open with',
+  play: 'Play',
+  version: 'Version',
+  newestFrom: (date: string) => `the newest, from ${date}`,
+  yoursFrom: (date: string) => `yours, from ${date}`,
+  beforeInstall: 'Before you install',
+  downloadOf: (size: string) => `${size} download`,
+  goesTo: (dir: string) => `Installed in ${dir}`,
+  installVersion: (tag: string) => `Install ${tag}`,
+  gameDone: 'of the game done',
   task: { download: 'Downloading', extract: 'Extracting', setup: 'Setting up', remove: 'Removing' },
   downloadingPct: (pct: number) => `Downloading ${pct}%`,
   removingPct: (pct: number) => `Removing ${pct}%`,
@@ -35,8 +51,6 @@ export const en = {
   removeArmed: 'Click again to delete',
   loadingNotes: 'Loading notes…',
   noNotes: 'No notes for this version.',
-  showLess: 'Show less',
-  showAll: 'Show all',
   inPortuguese: 'In Portuguese',
   original: 'Original',
   // PortWatch
@@ -92,7 +106,6 @@ export const en = {
   optiTip:
     'OptiScaler goes next to the port executable as dxgi.dll and opens its menu in game with Insert. The launcher downloads the official release and removes only what it put there.',
   optiManualTip: 'There is an OptiScaler.ini next to the executable that the launcher did not put there. Installing through the launcher replaces those files and keeps your OptiScaler.ini.',
-  optiPage: 'OptiScaler',
   optiPageTip: 'Open the OptiScaler wiki',
   badgeInstalled: 'installed',
   badgeLatest: 'latest',
@@ -117,9 +130,6 @@ export const en = {
   openOn: (repo: string, site: string) => `Open ${repo} on ${site}`,
   pageLink: (site: string): string => (site === 'GitHub' ? 'GitHub' : 'Page'),
   folder: 'Folder',
-  chosen: 'Selected',
-  willInstall: 'Will install',
-
   // saves
   files: (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`,
   savesImported: (from: string, to: string, backedUp: boolean) =>
@@ -208,6 +218,22 @@ export const en = {
 
 export const ptBR: typeof en = {
   title: 'Ports',
+  overview: 'Visão geral',
+  whatsNew: (tag: string) => `O que mudou na ${tag}`,
+  seeVersions: 'Ver versões',
+  seeSaves: 'Ver saves',
+  adjust: 'Ajustar',
+  graphicsRow: 'Resolução, upscaler, HDR e mais',
+  openWith: 'Abrir com',
+  play: 'Jogar',
+  version: 'Versão',
+  newestFrom: (date: string) => `a mais nova, de ${date}`,
+  yoursFrom: (date: string) => `a sua, de ${date}`,
+  beforeInstall: 'Antes de instalar',
+  downloadOf: (size: string) => `Download de ${size}`,
+  goesTo: (dir: string) => `Fica em ${dir}`,
+  installVersion: (tag: string) => `Instalar ${tag}`,
+  gameDone: 'do jogo completo',
   task: { download: 'Baixando', extract: 'Extraindo', setup: 'Configurando', remove: 'Removendo' },
   downloadingPct: (pct: number) => `Baixando ${pct}%`,
   removingPct: (pct: number) => `Removendo ${pct}%`,
@@ -240,8 +266,6 @@ export const ptBR: typeof en = {
   removeArmed: 'Clique de novo para apagar',
   loadingNotes: 'Carregando notas…',
   noNotes: 'Sem notas nesta versão.',
-  showLess: 'Mostrar menos',
-  showAll: 'Mostrar tudo',
   inPortuguese: 'Em português',
   original: 'Original',
   // PortWatch
@@ -296,7 +320,6 @@ export const ptBR: typeof en = {
   optiTip:
     'O OptiScaler fica ao lado do executável do port como dxgi.dll e abre o menu dele no jogo com Insert. O launcher baixa a release oficial e remove só o que ele mesmo pôs.',
   optiManualTip: 'Há um OptiScaler.ini ao lado do executável que o launcher não pôs. Instalar pelo launcher troca esses arquivos e mantém o seu OptiScaler.ini.',
-  optiPage: 'OptiScaler',
   optiPageTip: 'Abrir a wiki do OptiScaler',
   badgeInstalled: 'instalada',
   badgeLatest: 'mais nova',
@@ -321,9 +344,6 @@ export const ptBR: typeof en = {
   openOn: (repo: string, site: string) => `Abrir ${repo} em ${site}`,
   pageLink: (site: string) => (site === 'GitHub' ? 'GitHub' : 'Página'),
   folder: 'Pasta',
-  chosen: 'Escolhida',
-  willInstall: 'Vai instalar',
-
   files: (n: number) => `${n} ${n === 1 ? 'arquivo' : 'arquivos'}`,
   savesImported: (from: string, to: string, backedUp: boolean) =>
     `Saves de ${from} trazidos para ${to}.${backedUp ? ' Os que estavam aqui viraram uma cópia.' : ''}`,

@@ -27,7 +27,7 @@ test('idioma: inglês fora do Brasil, pt-BR no Brasil, escolha nos Ajustes fica 
   let { app, page } = await launch(userData, 'en-US')
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect(page.locator('.subtitulo')).toContainText('Ready to install')
-  await expect(page.locator('.cta')).toContainText('Install')
+  await expect(page.locator('.cta')).toContainText('Download the game')
   await page.getByRole('button', { name: 'Settings' }).click()
   await expect(page.locator('#idioma')).toHaveValue('auto')
   await expect(page.locator('#idioma option[value="auto"]')).toHaveText('Automatic (English)')
