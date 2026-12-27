@@ -45,8 +45,9 @@ A portable Windows launcher that installs the game, manages its PC ports and kee
   your graphics card (and your processor and RAM, when there are enough tests), with and without ray tracing.
   The port with the best average fps on your card (ray tracing off, at least 2 tests) is tagged
   **Recommended**; with no fps data yet, the one furthest along in the race is.
-- **Several ways to play.** One button per way to start a port (for example Series X and Series S),
-  with setup steps that run before each play.
+- **Pick a port while the game downloads.** It installs by itself as soon as the game is ready.
+- **Several ways to play.** Choose how each port opens (its own launcher, Series X, Series S) and Ignite
+  remembers it, with setup steps that run before each play.
 - **Saves.** Back up, restore and bring saves from another port or folder. Ignite backs them up on its
   own before every update, rollback or removal.
 - **Graphics profile.** A Graphics tab with each port's own options and values, read from its
@@ -59,7 +60,7 @@ A portable Windows launcher that installs the game, manages its PC ports and kee
 
 | Install the game | Saves |
 |---|---|
-| ![Install screen with download stats](docs/screenshots/install.jpg) | ![Saves tab of a port](docs/screenshots/saves.jpg) |
+| ![Download screen: progress, speed, steps left and a port to install at the end](docs/screenshots/install.jpg) | ![Saves tab of a port](docs/screenshots/saves.jpg) |
 
 ![Settings: install and ports folders, download speed limit, language and updates](docs/screenshots/settings.jpg)
 
